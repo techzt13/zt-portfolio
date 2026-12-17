@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Zack Tudor Portfolio — WebGL 3D Depth-Map Spatial Studio Build -->
+<!-- Zack Tudor Portfolio — Maximum Aura WebGL 3D Spatial Build -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -44,6 +44,7 @@
   --menu-bg: #fcfcfc;
   --menu-ink: #141414;
   --amber: #f09d38;
+  --amber-soft: rgba(240,157,56,0.34);
   --muted: rgba(255,255,255,0.62);
   --dim: rgba(255,255,255,0.38);
   --small-min: 10px;
@@ -114,6 +115,64 @@ button {
   outline-offset: 3px;
 }
 
+/* Fixed amber scroll progress hairline */
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(240,157,56,0.55), #ffd089);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  z-index: 60;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Magnetic precision reticle cursor (desktop fine pointer only) */
+.reticle-dot,
+.reticle-ring {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 90;
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .reticle-dot {
+    display: block;
+    width: 5px;
+    height: 5px;
+    margin: -2.5px 0 0 -2.5px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 10px rgba(240, 157, 56, 0.7);
+    will-change: transform, opacity;
+  }
+  .reticle-ring {
+    display: block;
+    width: 30px;
+    height: 30px;
+    margin: -15px 0 0 -15px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.28);
+    transition: opacity .25s ease, width .24s var(--e-expo), height .24s var(--e-expo), margin .24s var(--e-expo), border-color .24s ease, background-color .24s ease;
+    will-change: transform, opacity;
+  }
+  .reticle-ring.is-active {
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
+    border-color: rgba(240, 157, 56, 0.85);
+    background: rgba(240, 157, 56, 0.05);
+  }
+}
+
 /* ================= HERO STAGE (UNIFIED WEBGL 3D STUDIO) ================= */
 .hero {
   position: relative;
@@ -146,7 +205,6 @@ button {
   pointer-events: none;
 }
 
-/* Graceful static fallback only shown if WebGL fails to initialize */
 .webgl-fallback {
   position: absolute;
   left: 50%;
@@ -163,15 +221,15 @@ button {
   display: none;
 }
 
-/* 48-column architectural hairline grid subtle overlay */
+/* 48-column architectural hairline grid */
 .grid {
   position: absolute;
   inset: 0;
   display: flex;
   z-index: 1;
   pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse 62% 95% at 50% 62%, rgba(0,0,0,0.78) 0%, #000 100%);
-  mask-image: radial-gradient(ellipse 62% 95% at 50% 62%, rgba(0,0,0,0.78) 0%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 62% 95% at 50% 62%, rgba(0,0,0,0.75) 0%, #000 100%);
+  mask-image: radial-gradient(ellipse 62% 95% at 50% 62%, rgba(0,0,0,0.75) 0%, #000 100%);
   will-change: transform;
 }
 
@@ -192,7 +250,7 @@ button {
   background: var(--grid);
 }
 
-/* Interactive hit target over Zack's upper silhouette to trigger lighting & camera orbit sweep */
+/* Interactive hit target over Zack's upper silhouette */
 .portrait-hit {
   position: absolute;
   left: 50%;
@@ -264,25 +322,43 @@ button {
   opacity: 0.72;
 }
 
+#hkClock {
+  color: var(--amber);
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   position: absolute;
   right: calc(32 * var(--u));
   top: calc(13 * var(--u));
   display: flex;
   align-items: center;
-  gap: 1.22em;
+  gap: 1.05em;
   font-size: var(--small);
   -webkit-text-stroke: 0.022em currentColor;
   z-index: 4;
 }
 
+.term-trigger,
 .lang {
   position: relative;
-  letter-spacing: -0.064em;
+  letter-spacing: -0.05em;
   line-height: 1;
   transform: translate(0em, 0.139em);
   -webkit-text-stroke: 0.01em currentColor;
   transition: color .2s ease;
+}
+
+.term-trigger {
+  color: var(--amber);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.96em;
+  -webkit-text-stroke: 0 currentColor;
+}
+
+.term-trigger:hover,
+.lang:hover {
+  color: #ffffff;
 }
 
 .lang:hover {
@@ -376,7 +452,7 @@ button {
   z-index: 3;
   pointer-events: none;
   will-change: transform;
-  text-shadow: 0 12px 42px rgba(13, 9, 5, 0.72);
+  text-shadow: 0 14px 48px rgba(13, 9, 5, 0.78);
 }
 
 .hl__line {
@@ -408,13 +484,12 @@ button {
   transform: translateY(calc(0.909em + var(--dy, 0em))) scale(var(--sx), var(--sy)) translateY(-0.909em) translateY(0.5445em) scaleY(var(--k, 1)) translateY(-0.5445em);
 }
 
-/* Minimal edge utility cues inside hero */
 .hero-cue {
   position: absolute;
   bottom: calc(18 * var(--u));
   font-size: max(10px, calc(11 * var(--u)));
   letter-spacing: -0.02em;
-  color: rgba(255,255,255,0.52);
+  color: rgba(255,255,255,0.54);
   z-index: 4;
   transition: color .2s ease;
 }
@@ -431,6 +506,50 @@ button {
   right: calc(32 * var(--u));
 }
 
+/* ================= TELEMETRY TICKER STRIP ================= */
+.ticker-bar {
+  position: relative;
+  overflow: hidden;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  background: #0f0b07;
+  padding: 13px 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  gap: 28px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  animation: tk-scroll 38s linear infinite;
+}
+
+.ticker-bar:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+.tk-sep {
+  color: var(--amber);
+}
+
+@keyframes tk-scroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+    padding-left: 20px;
+  }
+}
+
 /* ================= RESPONSIVE COMPOSITION ================= */
 @media (max-aspect-ratio: 114/100) {
   :root {
@@ -438,24 +557,11 @@ button {
     --m: clamp(16px, 3.2vw, 32px);
     --bar-top: calc(var(--m) * .64);
   }
-  .logo {
-    left: var(--m);
-    top: var(--bar-top);
-  }
-  .tagline {
-    top: var(--bar-top);
-  }
-  .contact {
-    top: var(--bar-top);
-  }
-  .actions {
-    right: var(--m);
-    top: var(--bar-top);
-  }
-  .webgl-fallback {
-    top: 11.5%;
-    height: 78%;
-  }
+  .logo { left: var(--m); top: var(--bar-top); }
+  .tagline { top: var(--bar-top); }
+  .contact { top: var(--bar-top); }
+  .actions { right: var(--m); top: var(--bar-top); }
+  .webgl-fallback { top: 11.5%; height: 78%; }
   .portrait-hit {
     top: calc(var(--vh) * 14);
     width: min(76vw, 330px);
@@ -465,15 +571,9 @@ button {
     top: calc(var(--vh) * 44);
     font-size: max(10.5px, calc(var(--small) * 0.88));
   }
-  .services li:nth-child(1) {
-    left: var(--m);
-  }
-  .services li:nth-child(2) {
-    right: var(--m);
-  }
-  .rule {
-    top: calc(var(--vh) * 44 + 2.1em);
-  }
+  .services li:nth-child(1) { left: var(--m); }
+  .services li:nth-child(2) { right: var(--m); }
+  .rule { top: calc(var(--vh) * 44 + 2.1em); }
   .hl {
     font-size: calc((100vw - 2 * var(--m)) / 5.9584);
     bottom: max(0.36em, calc(34px + env(safe-area-inset-bottom, 0px)));
@@ -487,19 +587,13 @@ button {
     --small-min: 11.5px;
     --bar-top: calc(var(--m) * .64 + env(safe-area-inset-top, 0px));
   }
-  .logo {
-    width: 104px;
-  }
-  .actions {
-    gap: 14px;
-  }
+  .logo { width: 104px; }
+  .actions { gap: 12px; }
   .tagline {
     left: var(--m);
     top: calc(70px + env(safe-area-inset-top, 0px));
   }
-  .tagline > span {
-    display: block;
-  }
+  .tagline > span { display: block; }
   .contact {
     left: auto;
     right: var(--m);
@@ -510,27 +604,16 @@ button {
     white-space: normal;
     max-width: 44vw;
   }
-  .services li:nth-child(2) {
-    text-align: right;
-  }
+  .services li:nth-child(2) { text-align: right; }
 }
 
 @media (max-aspect-ratio: 114/100) and (max-width: 309px) {
-  .contact {
-    top: calc(70px + 3em + 12px + env(safe-area-inset-top, 0px));
-  }
-  .services li {
-    width: min-content;
-  }
-  .services {
-    top: calc(var(--vh) * 41);
-  }
-  .rule {
-    top: calc(var(--vh) * 41 + 3.1em);
-  }
+  .contact { top: calc(70px + 3em + 12px + env(safe-area-inset-top, 0px)); }
+  .services li { width: min-content; }
+  .services { top: calc(var(--vh) * 41); }
+  .rule { top: calc(var(--vh) * 41 + 3.1em); }
 }
 
-/* Landscape phones */
 @media (max-height: 479px) and (min-aspect-ratio: 1141/1000) {
   :root {
     --small-min: 11.5px;
@@ -538,30 +621,17 @@ button {
     --mR: max(16px, env(safe-area-inset-right, 0px));
     --bar-top: calc(16px * .64);
   }
-  .logo {
-    left: var(--mL);
-    top: var(--bar-top);
-  }
-  .tagline {
-    left: calc(var(--mL) + 96px + 2em);
-    top: var(--bar-top);
-  }
+  .logo { left: var(--mL); top: var(--bar-top); }
+  .tagline { left: calc(var(--mL) + 96px + 2em); top: var(--bar-top); }
   .contact {
     left: auto;
-    right: calc(var(--mR) + 8.83em + 2em);
+    right: calc(var(--mR) + 11.6em + 2em);
     top: var(--bar-top);
     text-align: right;
   }
-  .actions {
-    right: var(--mR);
-    top: var(--bar-top);
-  }
-  .services li:nth-child(1) {
-    left: var(--mL);
-  }
-  .services li:nth-child(2) {
-    right: var(--mR);
-  }
+  .actions { right: var(--mR); top: var(--bar-top); }
+  .services li:nth-child(1) { left: var(--mL); }
+  .services li:nth-child(2) { right: var(--mR); }
   .hl {
     left: calc(var(--mL) + (100vw - var(--mL) - var(--mR)) * 0.5);
     bottom: max(0.34em, calc(12px + env(safe-area-inset-bottom, 0px)));
@@ -578,8 +648,8 @@ button {
   }
 }
 
-/* Coarse pointer hit-area enlargement without altering drawn shapes */
 @media (pointer: coarse) {
+  .term-trigger::after,
   .lang::after,
   .menu::after,
   .logo::after,
@@ -590,24 +660,11 @@ button {
     transform: translateY(-50%);
     min-height: 44px;
   }
-  .lang::after {
-    left: -12px;
-    right: -0.61em;
-    height: 44px;
-  }
-  .menu::after {
-    left: -0.61em;
-    right: -10px;
-    height: 44px;
-  }
-  .logo::after {
-    left: -10px;
-    right: -10px;
-    height: 44px;
-  }
-  .contact > a {
-    position: relative;
-  }
+  .term-trigger::after { left: -10px; right: -8px; height: 44px; }
+  .lang::after { left: -10px; right: -0.5em; height: 44px; }
+  .menu::after { left: -0.5em; right: -10px; height: 44px; }
+  .logo::after { left: -10px; right: -10px; height: 44px; }
+  .contact > a { position: relative; }
   .contact > a::after {
     left: -6px;
     right: -6px;
@@ -696,6 +753,7 @@ html.is-entering .logo rect:nth-child(7) { animation-delay: 0.700s; }
 html.is-entering .tagline > span,
 html.is-entering .contact > a,
 html.is-entering .contact > span,
+html.is-entering .term-trigger,
 html.is-entering .lang {
   --rise: .55em;
   animation: au-soft .75s var(--e-quint) both var(--au-state);
@@ -705,6 +763,7 @@ html.is-entering .tagline > span:nth-child(2) { animation-delay: .83s; }
 html.is-entering .tagline > span:nth-child(3) { animation-delay: .88s; }
 html.is-entering .contact > *:nth-child(1) { animation-delay: .88s; }
 html.is-entering .contact > *:nth-child(2) { animation-delay: .93s; }
+html.is-entering .term-trigger { animation-duration: .6s; animation-delay: .94s; }
 html.is-entering .lang { animation-duration: .6s; animation-delay: .98s; }
 
 html.is-entering .menu {
@@ -726,7 +785,7 @@ html.is-entering .hero-cue {
 .nav-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 70;
   background: rgba(13, 9, 5, 0.97);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
@@ -825,6 +884,155 @@ html.is-entering .hero-cue {
   color: #ffffff;
 }
 
+/* ================= HACKER TERMINAL OVERLAY ================= */
+.term-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(9, 6, 3, 0.84);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(14px, 3vw, 32px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .24s var(--e-quint);
+}
+
+.term-overlay.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.term-win {
+  width: min(760px, 100%);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: #0d0905;
+  border: 1px solid rgba(240, 157, 56, 0.34);
+  box-shadow: 0 32px 90px rgba(0,0,0,0.78), 0 0 60px rgba(240,157,56,0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+}
+
+.term-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--rule);
+  background: rgba(255,255,255,0.02);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.term-head__left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.term-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 10px var(--amber);
+}
+
+.term-close {
+  font-size: 11px;
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  color: #ffffff;
+}
+
+.term-close:hover {
+  background: #fcfcfc;
+  color: #141414;
+  border-color: #fcfcfc;
+}
+
+.term-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+
+.term-chip {
+  font-size: 11px;
+  padding: 3px 9px;
+  border: 1px solid rgba(240,157,56,0.28);
+  color: var(--amber);
+  transition: background-color .15s ease, color .15s ease;
+}
+
+.term-chip:hover {
+  background: var(--amber);
+  color: #0d0905;
+}
+
+.term-out {
+  flex: 1 1 auto;
+  min-height: 220px;
+  overflow-y: auto;
+  padding: 16px;
+  line-height: 1.55;
+  color: rgba(255,255,255,0.86);
+  white-space: pre-wrap;
+}
+
+.term-line {
+  margin: 0 0 6px;
+}
+
+.term-line--cmd {
+  color: #ffffff;
+}
+
+.term-line--amber {
+  color: var(--amber);
+}
+
+.term-line--dim {
+  color: var(--muted);
+}
+
+.term-line a {
+  color: var(--amber);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.term-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
+  background: rgba(255,255,255,0.015);
+}
+
+.term-prompt {
+  color: var(--amber);
+  white-space: nowrap;
+}
+
+.term-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: none;
+  border: 0;
+  color: #ffffff;
+  font: inherit;
+  outline: none;
+}
+
 /* ================= EDITORIAL PORTFOLIO SECTIONS ================= */
 .page {
   position: relative;
@@ -875,7 +1083,7 @@ html.is-entering .hero-cue {
   color: var(--muted);
 }
 
-/* Selected Work rows with subtle spatial ambient cursor spotlight */
+/* Selected Work rows with architectural SVG schematic + cursor spotlight */
 .work-list {
   border-top: 1px solid var(--rule);
 }
@@ -883,25 +1091,46 @@ html.is-entering .hero-cue {
 .work-item {
   position: relative;
   display: grid;
-  grid-template-columns: 96px 1.1fr 1.25fr auto;
+  grid-template-columns: 112px 1.1fr 1.25fr auto;
   gap: 20px 36px;
   align-items: start;
   padding: clamp(28px, 3.6vw, 44px) 16px;
   margin: 0 -16px;
   border-bottom: 1px solid var(--rule);
   transition: border-color .3s var(--e-expo), background-color .3s var(--e-expo);
-  background: radial-gradient(520px circle at var(--mx, -400px) var(--my, -400px), rgba(240, 157, 56, 0.055), transparent 60%);
+  background: radial-gradient(520px circle at var(--mx, -400px) var(--my, -400px), rgba(240, 157, 56, 0.06), transparent 60%);
 }
 
 .work-item:hover {
-  border-bottom-color: rgba(240, 157, 56, 0.45);
+  border-bottom-color: rgba(240, 157, 56, 0.48);
+}
+
+.work-col1 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .work-num {
   font-size: 13px;
   color: var(--dim);
   letter-spacing: -0.02em;
-  padding-top: 6px;
+}
+
+.work-schema {
+  width: 92px;
+  height: 58px;
+  border: 1px solid var(--rule);
+  background: #0d0905;
+  display: block;
+  color: rgba(255,255,255,0.68);
+  transition: border-color .3s var(--e-expo), color .3s var(--e-expo), transform .3s var(--e-expo);
+}
+
+.work-item:hover .work-schema {
+  border-color: rgba(240, 157, 56, 0.65);
+  color: #ffffff;
+  transform: translateY(-2px);
 }
 
 .work-meta {
@@ -1006,6 +1235,10 @@ html.is-entering .hero-cue {
   border-bottom: 1px solid var(--rule);
   background: radial-gradient(420px circle at var(--mx, -400px) var(--my, -400px), rgba(240, 157, 56, 0.055), transparent 65%);
   transition: border-color .25s ease;
+}
+
+.lab-card:hover {
+  border-bottom-color: rgba(240, 157, 56, 0.36);
 }
 
 .lab-top {
@@ -1190,6 +1423,11 @@ html.is-entering .hero-cue {
     margin-left: 0;
     margin-right: 0;
   }
+  .work-col1 {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
   .work-links {
     flex-direction: row;
     align-items: center;
@@ -1211,6 +1449,10 @@ html.is-entering .hero-cue {
 </style>
 </head>
 <body id="top">
+
+<div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
+<div class="reticle-dot" id="reticleDot" aria-hidden="true"></div>
+<div class="reticle-ring" id="reticleRing" aria-hidden="true"></div>
 
 <section class="hero" aria-label="Zack Tudor hero">
   <canvas id="spatialStage" aria-hidden="true"></canvas>
@@ -1240,10 +1482,11 @@ html.is-entering .hero-cue {
 
   <address class="contact small">
     <a href="mailto:zackt.atp@gmail.com" style="--ls:-0.047em">zackt.atp@gmail.com</a>
-    <span style="--ls:-0.069em">Hong Kong, @techzt13</span>
+    <span style="--ls:-0.055em">Hong Kong &middot; <span id="hkClock">HKT</span> &middot; @techzt13</span>
   </address>
 
   <div class="actions">
+    <button type="button" class="term-trigger" id="termBtn" aria-label="Open interactive terminal" title="Terminal (~ or Ctrl+K)">&gt;_</button>
     <button type="button" class="lang" id="swirlBtn" aria-label="Hong Kong — spatial camera sweep" title="Spatial 3D sweep (R)">HK</button>
     <button type="button" class="menu" id="menuBtn" aria-expanded="false" aria-controls="navOverlay"><span>Menu</span></button>
   </div>
@@ -1264,21 +1507,27 @@ html.is-entering .hero-cue {
   <a href="#work" class="hero-cue hero-cue--scroll">Selected Work &#8595;</a>
 </section>
 
+<!-- Architectural Telemetry Ticker Strip -->
+<div class="ticker-bar" aria-hidden="true">
+  <div class="ticker-track"><span>22.3193&deg; N, 114.1694&deg; E &middot; HONG KONG</span><span class="tk-sep" aria-hidden="true">/</span><span>FOUNDER &middot; BITS &amp; BOARDS</span><span class="tk-sep" aria-hidden="true">/</span><span>3RD PLACE &middot; HK HACKS 2026</span><span class="tk-sep" aria-hidden="true">/</span><span>38&#9733; &middot; TOOLBOX</span><span class="tk-sep" aria-hidden="true">/</span><span>AI &middot; GAMES &middot; HARDWARE &middot; SECURITY</span><span class="tk-sep" aria-hidden="true">/</span><span>ZACKTUDOR.COM</span><span class="tk-sep" aria-hidden="true">/</span><span>22.3193&deg; N, 114.1694&deg; E &middot; HONG KONG</span><span class="tk-sep" aria-hidden="true">/</span><span>FOUNDER &middot; BITS &amp; BOARDS</span><span class="tk-sep" aria-hidden="true">/</span><span>3RD PLACE &middot; HK HACKS 2026</span><span class="tk-sep" aria-hidden="true">/</span><span>38&#9733; &middot; TOOLBOX</span><span class="tk-sep" aria-hidden="true">/</span><span>AI &middot; GAMES &middot; HARDWARE &middot; SECURITY</span><span class="tk-sep" aria-hidden="true">/</span><span>ZACKTUDOR.COM</span><span class="tk-sep" aria-hidden="true">/</span></div>
+</div>
+
 <!-- Fullscreen navigation overlay triggered via Menu -->
 <nav class="nav-overlay" id="navOverlay" aria-label="Site navigation" aria-hidden="true" hidden>
   <div class="nav-overlay__top">
-    <span class="nav-overlay__brand">Zack Tudor — Hong Kong · @techzt13</span>
+    <span class="nav-overlay__brand">Zack Tudor — Hong Kong &middot; @techzt13</span>
     <button type="button" class="nav-overlay__close" id="menuClose">Close</button>
   </div>
   <ul class="nav-overlay__links">
-    <li><a href="#work"><span class="idx">01</span><span>Selected Work</span></a></li>
-    <li><a href="#labs"><span class="idx">02</span><span>Labs &amp; Experiments</span></a></li>
-    <li><a href="#about"><span class="idx">03</span><span>About</span></a></li>
-    <li><a href="#contact"><span class="idx">04</span><span>Contact</span></a></li>
+    <li><a href="#work"><span class="idx">01</span><span class="nav-label">Selected Work</span></a></li>
+    <li><a href="#labs"><span class="idx">02</span><span class="nav-label">Labs &amp; Experiments</span></a></li>
+    <li><a href="#about"><span class="idx">03</span><span class="nav-label">About</span></a></li>
+    <li><a href="#contact"><span class="idx">04</span><span class="nav-label">Contact</span></a></li>
   </ul>
   <div class="nav-overlay__foot">
     <span>Built from Hong Kong</span>
     <div class="nav-overlay__foot-links">
+      <button type="button" id="menuTerm">Open Terminal &gt;_</button>
       <button type="button" id="menuOrbit">3D Orbit Sweep &#8635;</button>
       <a href="https://github.com/techzt13" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
       <a href="https://bitsandboards.xyz" target="_blank" rel="noopener noreferrer">Bits &amp; Boards &#8599;</a>
@@ -1286,6 +1535,32 @@ html.is-entering .hero-cue {
     </div>
   </div>
 </nav>
+
+<!-- Interactive Frosted-Obsidian Terminal Overlay -->
+<div class="term-overlay" id="termOverlay" role="dialog" aria-modal="true" aria-labelledby="termTitle" aria-hidden="true" hidden>
+  <div class="term-win">
+    <div class="term-head">
+      <div class="term-head__left">
+        <span class="term-dot" aria-hidden="true"></span>
+        <span id="termTitle">zt@hongkong: ~ (interactive shell)</span>
+      </div>
+      <button type="button" class="term-close" id="termClose">ESC / Close</button>
+    </div>
+    <div class="term-chips" aria-label="Quick commands">
+      <button type="button" class="term-chip" data-cmd="whoami">whoami</button>
+      <button type="button" class="term-chip" data-cmd="projects">projects</button>
+      <button type="button" class="term-chip" data-cmd="orbit">orbit</button>
+      <button type="button" class="term-chip" data-cmd="hack">hack</button>
+      <button type="button" class="term-chip" data-cmd="contact">contact</button>
+      <button type="button" class="term-chip" data-cmd="help">help</button>
+    </div>
+    <div class="term-out" id="termOut" aria-live="polite"></div>
+    <form class="term-form" id="termForm">
+      <label class="term-prompt" for="termInput">zt@hk:~$</label>
+      <input class="term-input" id="termInput" type="text" placeholder="type a command (help, whoami, projects, orbit, hack)..." autocomplete="off" spellcheck="false">
+    </form>
+  </div>
+</div>
 
 <main class="page">
   <section class="section" id="work" aria-labelledby="work-heading">
@@ -1300,9 +1575,18 @@ html.is-entering .hero-cue {
 
       <div class="work-list">
         <article class="work-item reveal">
-          <div class="work-num">01</div>
+          <div class="work-col1">
+            <div class="work-num">01</div>
+            <svg class="work-schema" viewBox="0 0 92 58" fill="none" aria-hidden="true">
+              <rect x="10" y="13" width="12" height="12" stroke="currentColor" stroke-width="1.2"/>
+              <rect x="26" y="13" width="12" height="12" stroke="#f09d38" stroke-width="1.2"/>
+              <rect x="10" y="29" width="12" height="12" stroke="currentColor" stroke-width="1.2"/>
+              <rect x="26" y="29" width="12" height="12" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M48 29v-8M54 35V19M60 39V15M66 33V23M72 37V19M78 31v-6" stroke="#f09d38" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+          </div>
           <div class="work-meta">
-            <span class="work-badge">3rd Place · HK Hacks 2026</span>
+            <span class="work-badge">3rd Place &middot; HK Hacks 2026</span>
             <h3 class="work-name">Speakly</h3>
           </div>
           <div>
@@ -1320,7 +1604,18 @@ html.is-entering .hero-cue {
         </article>
 
         <article class="work-item reveal">
-          <div class="work-num">02</div>
+          <div class="work-col1">
+            <div class="work-num">02</div>
+            <svg class="work-schema" viewBox="0 0 92 58" fill="none" aria-hidden="true">
+              <rect x="11" y="10" width="70" height="38" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="11" y1="19" x2="81" y2="19" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="36" y1="19" x2="36" y2="48" stroke="currentColor" stroke-width="1.2"/>
+              <circle cx="17" cy="14.5" r="1.5" fill="#f09d38"/>
+              <path d="M44 29l6 4-6 4m10 0h14" stroke="#f09d38" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <line x1="17" y1="27" x2="29" y2="27" stroke="currentColor" stroke-width="1.2"/>
+              <line x1="17" y1="33" x2="26" y2="33" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+          </div>
           <div class="work-meta">
             <span class="work-badge">Local AI OS</span>
             <h3 class="work-name">AIOS</h3>
@@ -1340,7 +1635,16 @@ html.is-entering .hero-cue {
         </article>
 
         <article class="work-item reveal">
-          <div class="work-num">03</div>
+          <div class="work-col1">
+            <div class="work-num">03</div>
+            <svg class="work-schema" viewBox="0 0 92 58" fill="none" aria-hidden="true">
+              <circle cx="34" cy="29" r="16" stroke="currentColor" stroke-width="1.2"/>
+              <circle cx="34" cy="29" r="6" stroke="#f09d38" stroke-width="1.4"/>
+              <path d="M34 9v6M34 43v6M14 29h6M48 29h6" stroke="#f09d38" stroke-width="1.3"/>
+              <rect x="60" y="13" width="20" height="10" stroke="currentColor" stroke-width="1.2"/>
+              <rect x="60" y="27" width="20" height="18" stroke="currentColor" stroke-width="1.2"/>
+            </svg>
+          </div>
           <div class="work-meta">
             <span class="work-badge">38 &#9733; on GitHub</span>
             <h3 class="work-name">ToolBox</h3>
@@ -1360,7 +1664,16 @@ html.is-entering .hero-cue {
         </article>
 
         <article class="work-item reveal">
-          <div class="work-num">04</div>
+          <div class="work-col1">
+            <div class="work-num">04</div>
+            <svg class="work-schema" viewBox="0 0 92 58" fill="none" aria-hidden="true">
+              <rect x="33" y="16" width="26" height="26" stroke="currentColor" stroke-width="1.3"/>
+              <rect x="40" y="23" width="12" height="12" stroke="#f09d38" stroke-width="1.3"/>
+              <path d="M40 9v7M46 9v7M52 9v7M40 42v7M46 42v7M52 42v7M22 23h11M22 29h11M22 35h11M59 23h11M59 29h11M59 35h11" stroke="#f09d38" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="19" cy="23" r="1.5" fill="currentColor"/>
+              <circle cx="73" cy="35" r="1.5" fill="currentColor"/>
+            </svg>
+          </div>
           <div class="work-meta">
             <span class="work-badge">Founder &amp; Creator</span>
             <h3 class="work-name">Bits &amp; Boards</h3>
@@ -1401,7 +1714,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">100% AI-built 3D open-world crime and driving game set across real Hong Kong Island map geometry, coastlines, and HK Lands Department building data.</p>
           </div>
           <div class="lab-foot">
-            <span>Godot 4 Metal 3 · Blender · Python</span>
+            <span>Godot 4 Metal 3 &middot; Blender &middot; Python</span>
             <div class="lab-links">
               <a href="https://github.com/techzt13/gta-hk" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
             </div>
@@ -1415,7 +1728,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">Encodes any arbitrary file into a watertight 3D-printable .STL cityscape mesh and decodes the exact original bytes back with SHA-256 verification.</p>
           </div>
           <div class="lab-foot">
-            <span>Binary STL · Deflate · SHA-256</span>
+            <span>Binary STL &middot; Deflate &middot; SHA-256</span>
             <div class="lab-links">
               <a href="https://polydrive-stl.vercel.app" target="_blank" rel="noopener noreferrer">Live &#8599;</a>
               <a href="https://github.com/techzt13/polydrive-stl" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
@@ -1430,7 +1743,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">DIY Flipper-Zero-style pocket multi-tool on the M5Stack Cardputer ADV dual-booting Evil-M5Project and Bruce for ethical own-device RF, NFC, and WiFi testing.</p>
           </div>
           <div class="lab-foot">
-            <span>ESP32-S3 · Sub-GHz · NFC · LoRa</span>
+            <span>ESP32-S3 &middot; Sub-GHz &middot; NFC &middot; LoRa</span>
             <div class="lab-links">
               <a href="https://github.com/techzt13/sentinel" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
             </div>
@@ -1444,7 +1757,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">Experimental DIY fitness band built around an ESP32-S3-Zero, optical pulse sensor, IMU, and custom FreeCAD enclosures—your sensors, your data.</p>
           </div>
           <div class="lab-foot">
-            <span>ESP32-S3 · FreeCAD · MAX30102</span>
+            <span>ESP32-S3 &middot; FreeCAD &middot; MAX30102</span>
             <div class="lab-links">
               <a href="https://github.com/techzt13/zoop" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
             </div>
@@ -1458,7 +1771,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">Zero-dependency 2.5D tactical tennis arcade game built from scratch with HTML5 Canvas physics, AI opponent logic, and synthesized Web Audio sound effects.</p>
           </div>
           <div class="lab-foot">
-            <span>Vanilla JS · HTML5 Canvas · Web Audio</span>
+            <span>Vanilla JS &middot; HTML5 Canvas &middot; Web Audio</span>
             <div class="lab-links">
               <a href="https://github.com/techzt13/baseline-rally" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
             </div>
@@ -1472,7 +1785,7 @@ html.is-entering .hero-cue {
             <p class="lab-copy">Chrome extension simulating natural human-like typing into any input, textarea, or Google Doc at adjustable speeds up to 1000 WPM with zero errors.</p>
           </div>
           <div class="lab-foot">
-            <span>JavaScript · Chrome Extensions</span>
+            <span>JavaScript &middot; Chrome Extensions</span>
             <div class="lab-links">
               <a href="https://github.com/techzt13/zacktype" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
             </div>
@@ -1503,7 +1816,7 @@ html.is-entering .hero-cue {
           <div class="spec-row"><span class="spec-k">Base</span><span class="spec-v">Hong Kong (13 y/o)</span></div>
           <div class="spec-row"><span class="spec-k">Club</span><span class="spec-v">Founder, <a href="https://bitsandboards.xyz" target="_blank" rel="noopener noreferrer">Bits &amp; Boards &#8599;</a></span></div>
           <div class="spec-row"><span class="spec-k">Hackathon</span><span class="spec-v">3rd Place — HK Hacks 2026 (Speakly)</span></div>
-          <div class="spec-row"><span class="spec-k">Focus</span><span class="spec-v">AI Vibe Coding · Game Dev · Hardware &amp; Soldering · Security Tinkering</span></div>
+          <div class="spec-row"><span class="spec-k">Focus</span><span class="spec-v">AI Vibe Coding &middot; Game Dev &middot; Hardware &amp; Soldering &middot; Security Tinkering</span></div>
           <div class="spec-row"><span class="spec-k">Court</span><span class="spec-v">Competitive Tournament Tennis</span></div>
           <div class="spec-row"><span class="spec-k">Code</span><span class="spec-v"><a href="https://github.com/techzt13" target="_blank" rel="noopener noreferrer">github.com/techzt13 &#8599;</a></span></div>
         </div>
@@ -1526,6 +1839,7 @@ html.is-entering .hero-cue {
           <button type="button" class="ext-btn ext-btn--primary" id="copyEmail">Copy Email</button>
           <a class="ext-btn" href="https://github.com/techzt13" target="_blank" rel="noopener noreferrer">GitHub (@techzt13) &#8599;</a>
           <a class="ext-btn" href="https://bitsandboards.xyz" target="_blank" rel="noopener noreferrer">Bits &amp; Boards &#8599;</a>
+          <button type="button" class="ext-btn" id="contactTerm">Terminal &gt;_</button>
           <a class="ext-btn" href="#top" id="backOrbit">Back to Top &#8593;</a>
         </div>
       </div>
@@ -1535,7 +1849,7 @@ html.is-entering .hero-cue {
 
 <footer class="foot-line">
   <span>Zack Tudor — Hong Kong</span>
-  <span>@techzt13 · zacktudor.com</span>
+  <span>@techzt13 &middot; zacktudor.com</span>
 </footer>
 
 <script>
@@ -1546,6 +1860,7 @@ html.is-entering .hero-cue {
   var heroHeadline = document.getElementById('heroHeadline');
   var heroGrid = document.getElementById('heroGrid');
   var canvas = document.getElementById('spatialStage');
+  var scrollBar = document.getElementById('scrollProgress');
   var menuBtn = document.getElementById('menuBtn');
   var menuClose = document.getElementById('menuClose');
   var navOverlay = document.getElementById('navOverlay');
@@ -1554,7 +1869,29 @@ html.is-entering .hero-cue {
   var DEPTH_SRC = "data:image/webp;base64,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";
 
   // ----------------------------------------------------------------
-  // 1. Entrance Choreography Playback (Typography & UI)
+  // 1. Live Hong Kong Clock (Asia/Hong_Kong)
+  // ----------------------------------------------------------------
+  var hkClock = document.getElementById('hkClock');
+  function updateClock() {
+    if (!hkClock) return;
+    try {
+      var fmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Hong_Kong',
+        hour12: false,
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
+      hkClock.textContent = 'HKT ' + fmt.format(new Date());
+    } catch (e) {
+      hkClock.textContent = 'HKT';
+    }
+  }
+  updateClock();
+  setInterval(updateClock, 1000);
+
+  // ----------------------------------------------------------------
+  // 2. Entrance Choreography Playback (Typography & UI)
   // ----------------------------------------------------------------
   function finishEntrance() {
     root.classList.remove('is-entering', 'is-playing');
@@ -1599,7 +1936,7 @@ html.is-entering .hero-cue {
   }
 
   // ----------------------------------------------------------------
-  // 2. Unified WebGL 3D Spatial Studio (24-Step POM + Normal Relighting + Bokeh)
+  // 3. Unified WebGL 3D Spatial Studio (28-Step POM + Chiaroscuro + Rack Focus)
   // ----------------------------------------------------------------
   var gl = canvas ? (canvas.getContext('webgl', {
     alpha: false,
@@ -1633,14 +1970,15 @@ html.is-entering .hero-cue {
     'uniform float uLightAngle;',
     'uniform float uScroll;',
     'uniform float uBoost;',
+    'uniform float uIntro;',
     '',
     'vec3 studioGradient(float yTop) {',
-    '  vec3 c0 = vec3(0.0510, 0.0353, 0.0196);', // #0d0905
-    '  vec3 c1 = vec3(0.0588, 0.0392, 0.0196);', // #0f0a05
-    '  vec3 c2 = vec3(0.0510, 0.0392, 0.0196);', // #0d0a05
-    '  vec3 c3 = vec3(0.0549, 0.0392, 0.0235);', // #0e0a06
-    '  vec3 c4 = vec3(0.0588, 0.0471, 0.0275);', // #0f0c07
-    '  vec3 c5 = vec3(0.0745, 0.0549, 0.0353);', // #130e09
+    '  vec3 c0 = vec3(0.0510, 0.0353, 0.0196);',
+    '  vec3 c1 = vec3(0.0588, 0.0392, 0.0196);',
+    '  vec3 c2 = vec3(0.0510, 0.0392, 0.0196);',
+    '  vec3 c3 = vec3(0.0549, 0.0392, 0.0235);',
+    '  vec3 c4 = vec3(0.0588, 0.0471, 0.0275);',
+    '  vec3 c5 = vec3(0.0745, 0.0549, 0.0353);',
     '  vec3 col = mix(c0, c1, smoothstep(0.0, 0.15, yTop));',
     '  col = mix(col, c2, smoothstep(0.15, 0.45, yTop));',
     '  col = mix(col, c3, smoothstep(0.45, 0.60, yTop));',
@@ -1671,7 +2009,7 @@ html.is-entering .hero-cue {
     '    float soft = smoothstep(size, size * 0.12, d);',
     '    float ring = exp(-pow((d - size * 0.62) / (size * 0.28), 2.0)) * 0.35;',
     '    float moteAlpha = (soft * 0.42 + ring) * (0.28 + 0.52 * fract(fi * 0.618));',
-    '    if (mz > 0.0) moteAlpha *= (1.0 - 0.82 * faceMask);',
+    '    if (mz > 0.0) moteAlpha *= (1.0 - 0.84 * faceMask);',
     '    accum += moteAlpha * brightness;',
     '  }',
     '  return accum;',
@@ -1680,100 +2018,124 @@ html.is-entering .hero-cue {
     'void main() {',
     '  float aspect = uRes.x / max(uRes.y, 1.0);',
     '  float yTop = 1.0 - vUv.y;',
+    '  float introEase = smoothstep(0.0, 1.0, uIntro);',
+    '  float introGlow = mix(0.22, 1.0, smoothstep(0.05, 0.85, uIntro));',
     '  vec3 bg = studioGradient(yTop);',
     '',
-    '  // Portrait box UV centered at Zack; apply smooth scroll zoom gently',
-    '  vec2 zoomUv = (vUv - vec2(0.5, 0.52)) * (1.0 + uScroll * 0.10) + vec2(0.5, 0.52);',
+    '  // Perspective receding 3D architectural floor grid in lower obsidian space',
+    '  if (vUv.y < 0.34) {',
+    '    float floorT = (0.34 - vUv.y) / 0.34;',
+    '    float fz = 1.0 / max(floorT + 0.15, 0.05);',
+    '    vec2 floorP = vec2((vUv.x - 0.5) * aspect * fz - uCam.x * 13.0, fz * 1.15 - uScroll * 2.5);',
+    '    vec2 gFrac = abs(fract(floorP * 1.65 - 0.5) - 0.5);',
+    '    float line = 1.0 - smoothstep(0.0, 0.032 * (1.0 + floorT * 0.6), min(gFrac.x, gFrac.y));',
+    '    float horizonMask = smoothstep(0.0, 0.30, floorT) * (1.0 - smoothstep(0.68, 1.0, floorT));',
+    '    float centerMask = exp(-pow((vUv.x - 0.5) * 2.0, 2.0));',
+    '    bg += vec3(0.96, 0.64, 0.28) * line * horizonMask * centerMask * 0.052 * introGlow;',
+    '  }',
+    '',
+    '  // Subtle scroll zoom + gentle cinematic entrance rack zoom',
+    '  float rackZoom = (1.0 - introEase) * 0.035;',
+    '  vec2 zoomUv = (vUv - vec2(0.5, 0.52)) * (1.0 + uScroll * 0.10 + rackZoom) + vec2(0.5, 0.52);',
     '  vec2 localUv = (zoomUv - uRect.xy) / uRect.zw;',
     '  vec2 uvAsp = (zoomUv - vec2(0.5, uRect.y + uRect.w * 0.56)) * vec2(aspect, 1.0);',
     '',
-    '  // Deep background volumetric amber halo + counter-parallax eclipse arc behind shoulders',
+    '  // Deep volumetric amber halo + anamorphic flare + counter-parallax eclipse arc',
     '  vec2 haloCenter = uvAsp + uCam * vec2(2.6, 1.6);',
     '  float haloDist = length(haloCenter * vec2(0.88, 1.15));',
-    '  float haze = exp(-haloDist * haloDist * 5.2);',
+    '  float haze = exp(-haloDist * haloDist * 5.0);',
     '  float haloAng = atan(haloCenter.y, haloCenter.x);',
-    '  float shafts = 0.86 + 0.14 * sin(haloAng * 7.0 + uTime * 0.35) * cos(haloAng * 3.0 - uTime * 0.22);',
-    '  bg += vec3(0.95, 0.56, 0.16) * haze * (0.16 + 0.06 * uBoost) * shafts;',
+    '  float shafts = 0.84 + 0.16 * sin(haloAng * 7.0 + uTime * 0.35) * cos(haloAng * 3.0 - uTime * 0.22);',
+    '  bg += vec3(0.95, 0.56, 0.16) * haze * (0.17 + 0.07 * uBoost) * shafts * introGlow;',
     '',
-    '  // Smooth glowing eclipse arc in deep Z space behind Zack shoulders',
+    '  // Subtle anamorphic warm-amber horizontal lens streak behind shoulders',
+    '  float anamorphic = exp(-pow(haloCenter.y / 0.011, 2.0)) * exp(-pow(haloCenter.x / 0.58, 2.0));',
+    '  bg += vec3(1.0, 0.65, 0.24) * anamorphic * (0.085 + 0.08 * uBoost) * introGlow;',
+    '',
+    '  // Smooth glowing eclipse arc behind shoulders',
     '  vec2 arcUv = (zoomUv - vec2(0.5, uRect.y + uRect.w * 0.57) + uCam * vec2(2.3, 1.4)) * vec2(aspect, 1.0);',
     '  float arcR = length(arcUv * vec2(0.94, 1.04));',
     '  float arcRadius = min(0.32, uRect.w * 0.34);',
     '  float arcUpper = smoothstep(-0.08, 0.16, arcUv.y);',
     '  float arcCore = exp(-pow((arcR - arcRadius) / 0.0022, 2.0)) * arcUpper;',
-    '  float arcBloom = exp(-pow((arcR - arcRadius) / 0.024, 2.0)) * arcUpper;',
+    '  float arcBloom = exp(-pow((arcR - arcRadius) / 0.025, 2.0)) * arcUpper;',
     '  float arcPulse = 0.72 + 0.28 * cos(haloAng - uLightAngle);',
-    '  bg += vec3(1.0, 0.69, 0.30) * (arcCore * 0.68 + arcBloom * 0.17) * (arcPulse + uBoost * 0.35);',
+    '  bg += vec3(1.0, 0.69, 0.30) * (arcCore * 0.74 + arcBloom * 0.19) * (arcPulse + uBoost * 0.38) * introGlow;',
     '',
-    '  // Face proximity mask (keeps Zack real face crisp and natural)',
     '  vec2 faceD = (localUv - vec2(0.50, 0.81)) * vec2(1.0, 1.35);',
     '  float faceProtect = 1.0 - smoothstep(0.10, 0.22, length(faceD));',
     '',
-    '  // Background depth-sorted 3D bokeh motes behind Zack',
-    '  float bgBokeh = bokehLayer(uvAsp, uCam, uTime, -0.40, 0.0, faceProtect, 0.42 + 0.18 * uBoost);',
+    '  // Background depth-sorted 3D bokeh motes',
+    '  float bgBokeh = bokehLayer(uvAsp, uCam, uTime, -0.40, 0.0, faceProtect, (0.42 + 0.18 * uBoost) * introGlow);',
     '  bg += vec3(1.0, 0.74, 0.38) * bgBokeh;',
     '',
-    '  // 24-Step Damped Fixed-Point Parallax Occlusion Mapping (POM)',
-    '  vec2 p = localUv;',
+    '  // 28-Step Damped Fixed-Point Parallax Occlusion Mapping (POM)',
     '  float focus = 0.72;',
     '  vec2 perspUv = localUv;',
-    '  // Slight perspective foreshortening as camera orbits left/right',
-    '  perspUv.x = 0.5 + (localUv.x - 0.5) * (1.0 + (localUv.x - 0.5) * uCam.x * 1.45);',
-    '  p = perspUv;',
-    '  for (int i = 0; i < 24; i++) {',
+    '  perspUv.x = 0.5 + (localUv.x - 0.5) * (1.0 + (localUv.x - 0.5) * uCam.x * 1.65);',
+    '  vec2 p = perspUv;',
+    '  for (int i = 0; i < 28; i++) {',
     '    float d = texture2D(uDepth, clamp(p, 0.0, 1.0)).r;',
     '    vec2 q = perspUv + uCam * (d - focus);',
-    '    p = mix(p, q, 0.52);',
+    '    p = mix(p, q, 0.50);',
     '  }',
     '',
     '  float inBounds = smoothstep(0.0, 0.014, p.x) * smoothstep(1.0, 0.986, p.x) *',
     '                   smoothstep(0.0, 0.014, p.y) * smoothstep(1.0, 0.986, p.y);',
     '',
-    '  vec4 fg = texture2D(uColor, clamp(p, 0.0, 1.0));',
-    '  float fgAlpha = fg.a * inBounds;',
+    '  vec2 cp = clamp(p, 0.0, 1.0);',
+    '  vec4 fg = texture2D(uColor, cp);',
+    '  if (uIntro < 0.995) {',
+    '    float b = (1.0 - introEase) * 0.0055;',
+    '    vec4 s1 = texture2D(uColor, clamp(cp + vec2(b, b), 0.0, 1.0));',
+    '    vec4 s2 = texture2D(uColor, clamp(cp + vec2(-b, b), 0.0, 1.0));',
+    '    vec4 s3 = texture2D(uColor, clamp(cp + vec2(b, -b), 0.0, 1.0));',
+    '    vec4 s4 = texture2D(uColor, clamp(cp + vec2(-b, -b), 0.0, 1.0));',
+    '    fg = mix((fg + s1 + s2 + s3 + s4) * 0.2, fg, introEase);',
+    '  }',
+    '  float fgAlpha = fg.a * inBounds * smoothstep(0.0, 0.35, uIntro);',
     '',
-    '  // Compute real-time 3D surface normal from depth map at ray-marched UV p',
+    '  // Per-pixel 3D surface normal from depth map',
     '  vec2 texel = vec2(1.0 / 400.0, 1.0 / 780.0) * 2.4;',
-    '  float dL = texture2D(uDepth, clamp(p - vec2(texel.x, 0.0), 0.0, 1.0)).r;',
-    '  float dR = texture2D(uDepth, clamp(p + vec2(texel.x, 0.0), 0.0, 1.0)).r;',
-    '  float dD = texture2D(uDepth, clamp(p - vec2(0.0, texel.y), 0.0, 1.0)).r;',
-    '  float dU = texture2D(uDepth, clamp(p + vec2(0.0, texel.y), 0.0, 1.0)).r;',
-    '  vec3 N = normalize(vec3((dL - dR) * 2.35, (dD - dU) * 2.35, 1.0));',
+    '  float dL = texture2D(uDepth, clamp(cp - vec2(texel.x, 0.0), 0.0, 1.0)).r;',
+    '  float dR = texture2D(uDepth, clamp(cp + vec2(texel.x, 0.0), 0.0, 1.0)).r;',
+    '  float dD = texture2D(uDepth, clamp(cp - vec2(0.0, texel.y), 0.0, 1.0)).r;',
+    '  float dU = texture2D(uDepth, clamp(cp + vec2(0.0, texel.y), 0.0, 1.0)).r;',
+    '  vec3 N = normalize(vec3((dL - dR) * 2.45, (dD - dU) * 2.45, 1.0));',
     '',
-    '  // Orbiting 3D studio rim & sculptural key lighting',
+    '  // Orbiting 3D studio rim + chiaroscuro depth shading',
     '  vec3 lightDir = normalize(vec3(cos(uLightAngle) * 0.92, 0.34 + 0.16 * sin(uLightAngle * 0.7), 0.42));',
     '  vec3 viewDir = normalize(vec3(-uCam.x * 3.5, -uCam.y * 3.5, 1.0));',
     '  vec3 halfVec = normalize(lightDir + viewDir);',
     '',
     '  float nDotL = clamp(dot(N, lightDir) * 0.5 + 0.5, 0.0, 1.0);',
-    '  float fresnel = pow(clamp(1.0 - max(N.z, 0.0), 0.0, 1.0), 2.15);',
+    '  float fresnel = pow(clamp(1.0 - max(N.z, 0.0), 0.0, 1.0), 2.1);',
     '  float rimWrap = clamp(dot(N.xy, normalize(lightDir.xy)) * 0.55 + 0.58, 0.0, 1.0);',
-    '  float spec = pow(max(dot(N, halfVec), 0.0), 22.0);',
+    '  float spec = pow(max(dot(N, halfVec), 0.0), 24.0);',
     '',
-    '  // Preserve natural brightness & real skin tone on face; accentuate 3D sculpting on shoulders & tee',
-    '  float pFace = 1.0 - smoothstep(0.10, 0.24, length((p - vec2(0.50, 0.81)) * vec2(1.0, 1.35)));',
-    '  float keyMod = mix(0.92 + 0.15 * nDotL, 0.98 + 0.04 * nDotL, pFace);',
+    '  // Keep face 100% crisp, bright & authentic; deepen chiaroscuro on shirt & outer sleeves',
+    '  float pFace = 1.0 - smoothstep(0.10, 0.24, length((cp - vec2(0.50, 0.81)) * vec2(1.0, 1.35)));',
+    '  float keyMod = mix(0.84 + 0.24 * nDotL, 0.98 + 0.04 * nDotL, pFace);',
+    '  float sideShade = mix(0.78, 1.04, smoothstep(0.06, 0.36, cp.x) * smoothstep(0.94, 0.64, cp.x));',
+    '  keyMod *= mix(sideShade, 1.0, pFace * 0.90);',
     '  vec3 litFg = fg.rgb * keyMod;',
     '',
-    '  // Warm amber 3D grazing rim light across shoulders, hair & sleeves',
-    '  vec3 amberRim = vec3(1.0, 0.65, 0.24);',
-    '  float rimAmount = fresnel * rimWrap * (0.42 + 0.30 * uBoost) * (1.0 - 0.82 * pFace);',
+    '  // Golden-amber 3D grazing rim light across shoulders, hair & sleeves',
+    '  vec3 amberRim = vec3(1.0, 0.66, 0.24);',
+    '  float rimAmount = fresnel * rimWrap * (0.48 + 0.34 * uBoost) * (1.0 - 0.82 * pFace) * introGlow;',
     '  litFg += amberRim * rimAmount;',
-    '  litFg += vec3(1.0, 0.76, 0.45) * spec * (0.07 + 0.05 * uBoost) * (1.0 - 0.85 * pFace);',
+    '  litFg += vec3(1.0, 0.78, 0.48) * spec * (0.08 + 0.06 * uBoost) * (1.0 - 0.86 * pFace) * introGlow;',
     '',
-    '  // Composite Zack cleanly over dark volumetric studio backdrop',
     '  vec3 scene = mix(bg, litFg, fgAlpha);',
     '',
     '  // Foreground out-of-focus 3D bokeh drifting subtly in front of lower torso',
-    '  float fgBokeh = bokehLayer(uvAsp, uCam, uTime, 0.0, 0.40, pFace * fgAlpha, 0.26 + 0.12 * uBoost);',
+    '  float fgBokeh = bokehLayer(uvAsp, uCam, uTime, 0.0, 0.40, pFace * fgAlpha, (0.28 + 0.14 * uBoost) * introGlow);',
     '  scene += vec3(1.0, 0.78, 0.45) * fgBokeh;',
     '',
-    '  // Scroll fade & subtle bottom obsidian ground blend',
     '  float botFade = smoothstep(0.0, 0.18, vUv.y);',
     '  scene = mix(vec3(0.0745, 0.0549, 0.0353), scene, mix(0.45, 1.0, botFade));',
     '  scene = mix(scene, vec3(0.0745, 0.0549, 0.0353), uScroll * 0.42);',
     '',
-    '  // Film micro-dither to eliminate 8-bit dark gradient banding',
     '  float grain = (hash21(gl_FragCoord.xy + fract(uTime) * 37.0) - 0.5) / 255.0;',
     '  gl_FragColor = vec4(clamp(scene + grain, 0.0, 1.0), 1.0);',
     '}'
@@ -1796,6 +2158,7 @@ html.is-entering .hero-cue {
   var camX = 0, camY = 0;
   var lightAngle = 0.6;
   var sweepActive = false, sweepStart = 0, sweepDuration = 3400, sweepDir = 1;
+  var introStartMs = null;
   var lastFrameMs = performance.now();
 
   function uploadNPOTTexture(unit, img) {
@@ -1882,18 +2245,18 @@ html.is-entering .hero-cue {
   }
 
   function renderFrame(now) {
+    if (introStartMs === null) introStartMs = now;
     var dt = Math.min(0.05, Math.max(0.001, (now - lastFrameMs) * 0.001));
     lastFrameMs = now;
     var t = now * 0.001;
+    var introProg = reduced ? 1.0 : Math.min(1.0, (now - introStartMs) / 1600.0);
 
-    // Frame-rate independent exponential spring damping
     var ptrSpring = 1 - Math.exp(-5.0 * dt);
     ptrX += (ptrTargetX - ptrX) * ptrSpring;
     ptrY += (ptrTargetY - ptrY) * ptrSpring;
 
-    // Smooth cinematic camera drift (flattened spatial ellipse — weighty, never jerky)
-    var baseCamX = Math.cos(t * 0.52) * 0.024 + Math.sin(t * 0.23) * 0.007;
-    var baseCamY = Math.sin(t * 0.52) * 0.0085;
+    var baseCamX = Math.cos(t * 0.52) * 0.026 + Math.sin(t * 0.23) * 0.008;
+    var baseCamY = Math.sin(t * 0.52) * 0.009;
 
     var sweepCamX = 0, sweepCamY = 0, sweepLight = 0, boost = 0;
     if (sweepActive) {
@@ -1904,15 +2267,15 @@ html.is-entering .hero-cue {
         var bell = Math.sin(p * Math.PI);
         var smoothBell = bell * bell;
         var figure8 = Math.sin(p * Math.PI * 2);
-        sweepCamX = sweepDir * figure8 * 0.026;
-        sweepCamY = smoothBell * 0.009;
+        sweepCamX = sweepDir * figure8 * 0.028;
+        sweepCamY = smoothBell * 0.010;
         sweepLight = p * Math.PI * 2 * sweepDir;
         boost = smoothBell;
       }
     }
 
-    var targetCamX = Math.max(-0.046, Math.min(0.046, baseCamX + ptrX * 0.022 + sweepCamX));
-    var targetCamY = Math.max(-0.017, Math.min(0.017, baseCamY - ptrY * 0.009 + sweepCamY));
+    var targetCamX = Math.max(-0.050, Math.min(0.050, baseCamX + ptrX * 0.024 + sweepCamX));
+    var targetCamY = Math.max(-0.019, Math.min(0.019, baseCamY - ptrY * 0.010 + sweepCamY));
 
     var camSpring = 1 - Math.exp(-6.5 * dt);
     camX += (targetCamX - camX) * camSpring;
@@ -1924,7 +2287,6 @@ html.is-entering .hero-cue {
     var heroH = heroEl ? Math.max(heroEl.clientHeight, 1) : 800;
     var scrollNorm = Math.max(0, Math.min(1, (window.scrollY || 0) / heroH));
 
-    // Subtle counter-parallax on typography & grid
     if (heroHeadline) {
       var hx = (-camX * 260).toFixed(2);
       var hy = (camY * 220 + scrollNorm * 28).toFixed(2);
@@ -1946,6 +2308,7 @@ html.is-entering .hero-cue {
       gl.uniform1f(locs.uLightAngle, lightAngle);
       gl.uniform1f(locs.uScroll, scrollNorm);
       gl.uniform1f(locs.uBoost, boost);
+      gl.uniform1f(locs.uIntro, introProg);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       canvas.dataset.cam = camX.toFixed(5) + ',' + camY.toFixed(5) + ',' + lightAngle.toFixed(3);
     }
@@ -1980,7 +2343,8 @@ html.is-entering .hero-cue {
           uTime: gl.getUniformLocation(program, 'uTime'),
           uLightAngle: gl.getUniformLocation(program, 'uLightAngle'),
           uScroll: gl.getUniformLocation(program, 'uScroll'),
-          uBoost: gl.getUniformLocation(program, 'uBoost')
+          uBoost: gl.getUniformLocation(program, 'uBoost'),
+          uIntro: gl.getUniformLocation(program, 'uIntro')
         };
 
         gl.useProgram(program);
@@ -2013,8 +2377,17 @@ html.is-entering .hero-cue {
   });
 
   // ----------------------------------------------------------------
-  // 3. Spatial Hover Spotlights Below Hero
+  // 4. Scroll Progress Hairline & Spatial Card Spotlights
   // ----------------------------------------------------------------
+  function updateScrollBar() {
+    if (!scrollBar) return;
+    var max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    var p = Math.max(0, Math.min(1, (window.scrollY || 0) / max));
+    scrollBar.style.transform = 'scaleX(' + p.toFixed(4) + ')';
+  }
+  window.addEventListener('scroll', updateScrollBar, { passive: true });
+  updateScrollBar();
+
   if (window.matchMedia('(hover: hover)').matches) {
     document.querySelectorAll('.work-item, .lab-card').forEach(function(card){
       card.addEventListener('pointermove', function(e){
@@ -2030,7 +2403,264 @@ html.is-entering .hero-cue {
   }
 
   // ----------------------------------------------------------------
-  // 4. Menu Overlay & Controls
+  // 5. Magnetic Precision Reticle Cursor (Desktop fine pointer only)
+  // ----------------------------------------------------------------
+  var rDot = document.getElementById('reticleDot');
+  var rRing = document.getElementById('reticleRing');
+  if (!reduced && rDot && rRing && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    var rx = -100, ry = -100, tx = -100, ty = -100, rShown = false;
+    document.addEventListener('pointermove', function(e){
+      tx = e.clientX;
+      ty = e.clientY;
+      rDot.style.transform = 'translate3d(' + tx + 'px,' + ty + 'px,0)';
+      if (!rShown) {
+        rx = tx; ry = ty;
+        rShown = true;
+        rDot.style.opacity = '1';
+        rRing.style.opacity = '1';
+      }
+      var hit = e.target && e.target.closest('a, button, .work-item, .lab-card');
+      if (hit) rRing.classList.add('is-active');
+      else rRing.classList.remove('is-active');
+    });
+    document.addEventListener('pointerleave', function(){
+      rDot.style.opacity = '0';
+      rRing.style.opacity = '0';
+    });
+    (function tickReticle(){
+      if (rShown) {
+        rx += (tx - rx) * 0.22;
+        ry += (ty - ry) * 0.22;
+        rRing.style.transform = 'translate3d(' + rx.toFixed(1) + 'px,' + ry.toFixed(1) + 'px,0)';
+      }
+      requestAnimationFrame(tickReticle);
+    })();
+  }
+
+  // ----------------------------------------------------------------
+  // 6. Kinetic Scramble Micro-Interaction on Hover
+  // ----------------------------------------------------------------
+  var GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/·';
+  function attachScramble(triggerEl, textEl) {
+    if (reduced || !triggerEl || !textEl) return;
+    var orig = textEl.textContent;
+    textEl.dataset.orig = orig;
+    var timer = null;
+    triggerEl.addEventListener('mouseenter', function(){
+      if (timer) clearInterval(timer);
+      var frame = 0;
+      var totalFrames = 6;
+      timer = setInterval(function(){
+        frame++;
+        if (frame >= totalFrames) {
+          clearInterval(timer);
+          timer = null;
+          textEl.textContent = orig;
+          return;
+        }
+        var out = '';
+        var revealed = Math.floor((frame / totalFrames) * orig.length);
+        for (var i = 0; i < orig.length; i++) {
+          var ch = orig[i];
+          if (ch === ' ' || i < revealed) out += ch;
+          else out += GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        }
+        textEl.textContent = out;
+      }, 32);
+    });
+    triggerEl.addEventListener('mouseleave', function(){
+      if (timer) { clearInterval(timer); timer = null; }
+      textEl.textContent = orig;
+    });
+  }
+
+  document.querySelectorAll('.work-item').forEach(function(item){
+    attachScramble(item, item.querySelector('.work-name'));
+  });
+  document.querySelectorAll('.nav-overlay__links a').forEach(function(link){
+    attachScramble(link, link.querySelector('.nav-label'));
+  });
+  document.querySelectorAll('.hero-cue').forEach(function(cue){
+    attachScramble(cue, cue);
+  });
+
+  // ----------------------------------------------------------------
+  // 7. Interactive Frosted-Obsidian Hacker Terminal
+  // ----------------------------------------------------------------
+  var termOverlay = document.getElementById('termOverlay');
+  var termOut = document.getElementById('termOut');
+  var termInput = document.getElementById('termInput');
+  var termForm = document.getElementById('termForm');
+  var termBtn = document.getElementById('termBtn');
+  var termClose = document.getElementById('termClose');
+  var termHistory = [];
+  var termHistIdx = -1;
+  var termBooted = false;
+
+  function appendLine(text, cls, isHtml) {
+    if (!termOut) return;
+    var p = document.createElement('p');
+    p.className = 'term-line' + (cls ? ' term-line--' + cls : '');
+    if (isHtml) p.innerHTML = text;
+    else p.textContent = text;
+    termOut.appendChild(p);
+    termOut.scrollTop = termOut.scrollHeight;
+  }
+
+  function setTermOpen(open) {
+    if (!termOverlay) return;
+    termOverlay.setAttribute('aria-hidden', open ? 'false' : 'true');
+    if (open) {
+      if (navOverlay && navOverlay.classList.contains('is-open')) setMenuOpen(false, false);
+      termOverlay.hidden = false;
+      if (!termBooted) {
+        termBooted = true;
+        appendLine('ZACK TUDOR // HONG KONG (@techzt13)', 'amber');
+        appendLine('Type "help" or click a command chip above.', 'dim');
+      }
+      requestAnimationFrame(function(){
+        termOverlay.classList.add('is-open');
+        if (termInput) termInput.focus();
+      });
+    } else {
+      termOverlay.classList.remove('is-open');
+      setTimeout(function(){
+        if (!termOverlay.classList.contains('is-open')) termOverlay.hidden = true;
+      }, 240);
+    }
+  }
+
+  var LINK_MAP = {
+    github: 'https://github.com/techzt13',
+    speakly: 'https://github.com/techzt13/speakly',
+    aios: 'https://github.com/techzt13/AIOS',
+    toolbox: 'https://tool-box-omega.vercel.app',
+    bitsandboards: 'https://bitsandboards.xyz',
+    polydrive: 'https://polydrive-stl.vercel.app',
+    sentinel: 'https://github.com/techzt13/sentinel',
+    zoop: 'https://github.com/techzt13/zoop',
+    gtahk: 'https://github.com/techzt13/gta-hk'
+  };
+
+  function runCommand(raw) {
+    var cmd = (raw || '').trim();
+    if (!cmd) return;
+    termHistory.unshift(cmd);
+    termHistIdx = -1;
+    appendLine('zt@hk:~$ ' + cmd, 'cmd');
+
+    var parts = cmd.toLowerCase().split(/\s+/);
+    var base = parts[0];
+    var arg = parts[1] || '';
+
+    if (base === 'help') {
+      appendLine('Commands: whoami | projects | ls | orbit | hack | contact | open <project> | clear | exit', 'dim');
+      appendLine('Targets for open: github, speakly, aios, toolbox, bitsandboards, polydrive, sentinel, zoop, gtahk', 'dim');
+    } else if (base === 'whoami') {
+      appendLine('Zack Tudor (13) — Hong Kong.', 'amber');
+      appendLine('Founder of Bits & Boards (bitsandboards.xyz). AI vibe coding, game dev, hardware & soldering, testing open/uncensored AI models, ethical security tinkering, and competitive tournament tennis.');
+    } else if (base === 'ls' || base === 'projects') {
+      appendLine('01  Speakly      — 3rd Place HK Hacks 2026 (Free offline AAC board)', 'amber');
+      appendLine('02  AIOS         — Local AI-native desktop OS runtime');
+      appendLine('03  ToolBox      — 38★ online Swiss Army Knife (tool-box-omega.vercel.app)');
+      appendLine('04  Bits&Boards  — HK hardware & coding Hack Club (bitsandboards.xyz)');
+      appendLine('Labs: GTA HK · PolyDrive · Sentinel · ZOOP · Baseline Rally · ZackType', 'dim');
+    } else if (base === 'orbit') {
+      appendLine('Triggering 3D spatial camera & rim-light sweep...', 'amber');
+      setTermOpen(false);
+      window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+      setTimeout(triggerOrbitSweep, 220);
+    } else if (base === 'hack') {
+      appendLine('> initializing RF / web probe...', 'dim');
+      appendLine('> scanning target surface... [BLOCKED]', 'amber');
+      appendLine('Ethical security testing on owned hardware & labs only -> <a href="https://github.com/techzt13/sentinel" target="_blank" rel="noopener noreferrer">github.com/techzt13/sentinel</a>', '', true);
+    } else if (base === 'contact') {
+      appendLine('Email:  <a href="mailto:zackt.atp@gmail.com">zackt.atp@gmail.com</a>', '', true);
+      appendLine('GitHub: <a href="https://github.com/techzt13" target="_blank" rel="noopener noreferrer">github.com/techzt13</a>', '', true);
+      appendLine('Club:   <a href="https://bitsandboards.xyz" target="_blank" rel="noopener noreferrer">bitsandboards.xyz</a>', '', true);
+      if (arg === '--copy' && navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText('zackt.atp@gmail.com').then(function(){
+          appendLine('Copied zackt.atp@gmail.com to clipboard.', 'amber');
+        }).catch(function(){});
+      }
+    } else if (base === 'open') {
+      if (LINK_MAP[arg]) {
+        appendLine('Opening ' + LINK_MAP[arg] + '...', 'amber');
+        window.open(LINK_MAP[arg], '_blank', 'noopener,noreferrer');
+      } else {
+        appendLine('Unknown target. Try: open github | speakly | aios | toolbox | bitsandboards | polydrive', 'dim');
+      }
+    } else if (base === 'clear') {
+      if (termOut) termOut.innerHTML = '';
+    } else if (base === 'exit' || base === 'quit') {
+      setTermOpen(false);
+    } else {
+      appendLine('command not found: ' + cmd + ' (try "help")', 'dim');
+    }
+  }
+
+  if (termBtn) termBtn.addEventListener('click', function(){ setTermOpen(true); });
+  var contactTerm = document.getElementById('contactTerm');
+  if (contactTerm) contactTerm.addEventListener('click', function(){ setTermOpen(true); });
+  var menuTerm = document.getElementById('menuTerm');
+  if (menuTerm) menuTerm.addEventListener('click', function(){ setTermOpen(true); });
+  if (termClose) termClose.addEventListener('click', function(){ setTermOpen(false); });
+  if (termOverlay) {
+    termOverlay.addEventListener('click', function(e){
+      if (e.target === termOverlay) setTermOpen(false);
+    });
+  }
+  document.querySelectorAll('.term-chip').forEach(function(chip){
+    chip.addEventListener('click', function(){
+      runCommand(chip.getAttribute('data-cmd'));
+      if (termInput) termInput.focus();
+    });
+  });
+  if (termForm) {
+    termForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      if (!termInput) return;
+      var val = termInput.value;
+      termInput.value = '';
+      runCommand(val);
+    });
+  }
+  if (termInput) {
+    termInput.addEventListener('keydown', function(e){
+      if (e.key === 'ArrowUp' && termHistory.length) {
+        e.preventDefault();
+        termHistIdx = Math.min(termHistory.length - 1, termHistIdx + 1);
+        termInput.value = termHistory[termHistIdx];
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (termHistIdx > 0) {
+          termHistIdx--;
+          termInput.value = termHistory[termHistIdx];
+        } else {
+          termHistIdx = -1;
+          termInput.value = '';
+        }
+      }
+    });
+  }
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === '`' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var tag = (e.target && e.target.tagName) || '';
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+        setTermOpen(termOverlay.hidden);
+      }
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      setTermOpen(termOverlay.hidden);
+    } else if (e.key === 'Escape' && termOverlay && termOverlay.classList.contains('is-open')) {
+      setTermOpen(false);
+    }
+  });
+
+  // ----------------------------------------------------------------
+  // 8. Menu Overlay & Controls
   // ----------------------------------------------------------------
   function setMenuOpen(open, restoreFocus) {
     if (!navOverlay || !menuBtn) return;
