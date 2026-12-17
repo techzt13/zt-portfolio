@@ -6,12 +6,14 @@ Personal portfolio for Zack Tudor (`@techzt13`), built as a single self-containe
 
 Open `index.html` directly in any modern browser—no build step or server required.
 
-## Deploy on Cloudflare Pages
+## Deploy on Cloudflare Workers (Static Assets) or Pages
 
-1. In the Cloudflare Dashboard, open **Workers & Pages** → **Create** → **Pages** → **Connect to Git**.
-2. Select **`techzt13/zt-portfolio`**.
-3. Configure build settings:
-   - **Framework preset:** `None`
-   - **Build command:** *(leave blank)*
-   - **Build output directory:** `/`
-4. Click **Save and Deploy**, then add **`zacktudor.com`** under **Custom domains** → **Set up a custom domain** → **Activate domain**.
+### Cloudflare Workers (configured via `wrangler.jsonc`)
+1. Connect **`techzt13/zt-portfolio`** in **Workers & Pages** → **Create** → **Workers** (Git integration).
+2. Leave **Build command** blank and keep **Deploy command** set to `npx wrangler deploy`.
+3. Under **Settings → Domains & Routes**, add **`zacktudor.com`** (and **`www.zacktudor.com`**) as a **Custom Domain**.
+
+### Cloudflare Pages
+1. Connect **`techzt13/zt-portfolio`** under **Pages** → **Connect to Git**.
+2. Set **Framework preset** to `None`, leave **Build command** blank, and set **Build output directory** to `/`.
+3. Add **`zacktudor.com`** under **Custom domains**.
