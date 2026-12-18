@@ -4,12 +4,19 @@ Interactive 3D portfolio built with **React 19**, **Vite**, **React Router**, **
 
 - **`/`** — **Midnight Cyber Court**: playable 3D WebGL scene with stations for Projects (`Speakly`, `Bits & Boards`, `AIOS`, `ToolBox`), About (`ZACK // TECH BENCH`), playable `Court Rally` Arcade CRT, Contact Comms Tower, and Match Point Overclock mode.
 - **`/tools` & `/tools/:slug`** — Modular browser utilities hub wired cleanly for adding new tools without touching the 3D court.
+- **`share.zacktudor.com/<name>`** — Hidden live text/code pad and drag-and-drop file drop hosted on the same Worker using SQLite-backed Durable Objects (`ShareRoom`). Zero links from the main site.
 
 ## Development
 
 ```bash
 npm install
 npm run dev
+```
+
+To run the full Worker + Durable Objects runtime locally (for `share.*`):
+
+```bash
+npx wrangler dev
 ```
 
 Build production bundle (`dist/`):
@@ -28,4 +35,5 @@ npm run build
 
 1. Connect `techzt13/zt-portfolio` in **Cloudflare Workers & Pages** → **Create** → **Workers** (Git integration).
 2. Build command: `npm run build` · Deploy command: `npx wrangler deploy`.
-3. `wrangler.jsonc` serves `./dist` directly as Workers Static Assets with SPA fallback.
+3. `wrangler.jsonc` serves `./dist` as Workers Static Assets (`ASSETS` binding with SPA fallback) and binds the SQLite-backed `ShareRoom` Durable Object (`migrations` tag `v1`).
+4. To expose the hidden share subdomain, open the `zt-portfolio` Worker in the Cloudflare Dashboard → **Settings** → **Domains & Routes** → **Add** → **Custom Domain** → `share.zacktudor.com`.
