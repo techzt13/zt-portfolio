@@ -32,5 +32,9 @@
       "tag": "v2",
       "new_sqlite_classes": ["ShareIndex"]
     }
-  ]
+  ],
+  "vars": {
+    "CF_ACCESS_TEAM_DOMAIN": "https://zt-atp.cloudflareaccess.com",
+    "CF_ACCESS_AUD": "5093132db9ec02b5dffde073264673a7820af8b26c28654b5cbe2e53699deea1"
+  }
 }
