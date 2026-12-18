@@ -1,19 +1,31 @@
 # Zack Tudor — Portfolio (`zacktudor.com`)
 
-Personal portfolio for Zack Tudor (`@techzt13`), built as a single self-contained static HTML file with an embedded WebGL 3D depth-map spatial hero, embedded `AU Grotesk` (`TeX Gyre Heros`) `.woff2` subsets, and zero external runtime dependencies.
+Interactive 3D portfolio built with **React 19**, **Vite**, **React Router**, **Three.js**, and **GSAP**, hosted on Cloudflare Workers Static Assets.
 
-## Preview Locally
+- **`/`** — **Midnight Cyber Court**: playable 3D WebGL scene with stations for Projects (`Speakly`, `Bits & Boards`, `AIOS`, `ToolBox`), About (`ZACK // TECH BENCH`), playable `Court Rally` Arcade CRT, Contact Comms Tower, and Match Point Overclock mode.
+- **`/tools` & `/tools/:slug`** — Modular browser utilities hub wired cleanly for adding new tools without touching the 3D court.
 
-Open `index.html` directly in any modern browser—no build step or server required.
+## Development
 
-## Deploy on Cloudflare Workers (Static Assets) or Pages
+```bash
+npm install
+npm run dev
+```
 
-### Cloudflare Workers (configured via `wrangler.jsonc`)
-1. Connect **`techzt13/zt-portfolio`** in **Workers & Pages** → **Create** → **Workers** (Git integration).
-2. Leave **Build command** blank and keep **Deploy command** set to `npx wrangler deploy`.
-3. Under **Settings → Domains & Routes**, add **`zacktudor.com`** (and **`www.zacktudor.com`**) as a **Custom Domain**.
+Build production bundle (`dist/`):
 
-### Cloudflare Pages
-1. Connect **`techzt13/zt-portfolio`** under **Pages** → **Connect to Git**.
-2. Set **Framework preset** to `None`, leave **Build command** blank, and set **Build output directory** to `/`.
-3. Add **`zacktudor.com`** under **Custom domains**.
+```bash
+npm run build
+```
+
+## Adding a New Tool
+
+1. Create a React component in `src/tools/MyTool.jsx`.
+2. Add an entry to `TOOLS` in `src/tools/registry.js` (`slug`, `name`, `tag`, `summary`, `component`).
+3. Visit `/tools/<slug>` (also works offline and on Cloudflare via `not_found_handling: "single-page-application"`).
+
+## Cloudflare Workers Deployment (`wrangler.jsonc`)
+
+1. Connect `techzt13/zt-portfolio` in **Cloudflare Workers & Pages** → **Create** → **Workers** (Git integration).
+2. Build command: `npm run build` · Deploy command: `npx wrangler deploy`.
+3. `wrangler.jsonc` serves `./dist` directly as Workers Static Assets with SPA fallback.

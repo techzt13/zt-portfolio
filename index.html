@@ -14,50 +14,9 @@
       content="Zack Tudor — 13-year-old builder in Hong Kong into AI, hardware, web security, game dev, and tournament tennis."
     />
     <title>Zack Tudor — Midnight Cyber Court</title>
-    <script type="module" crossorigin src="./assets/index-DwMtsd0D.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-DKgA8TPS.css">
   </head>
   <body>
-    <canvas id="courtCanvas" aria-label="Interactive 3D Night Court Portfolio"></canvas>
-
-    <div id="loader" class="loader" role="status" aria-live="polite">
-      <div class="loader__card">
-        <div class="loader__mark">ZT // 01</div>
-        <div class="loader__text">INITIALIZING COURT RIG</div>
-        <div class="loader__bar"><span class="loader__fill"></span></div>
-      </div>
-    </div>
-
-    <header class="hud-top">
-      <div class="hud-brand">
-        <span class="hud-kicker">COURT 01 // HK</span>
-        <h1 class="hud-title">Zack Tudor</h1>
-      </div>
-      <div class="hud-hint" aria-hidden="true">Drag to orbit · Scroll to zoom · Click stations</div>
-    </header>
-
-    <div id="hoverTip" class="hover-tip" aria-hidden="true"></div>
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-    <div class="hud-bottom">
-      <div id="contextBar" class="context-bar" hidden></div>
-
-      <nav class="hud-dock" aria-label="Station Navigation">
-        <button type="button" class="dock-btn is-active" data-station="overview">Overview</button>
-        <button type="button" class="dock-btn" data-station="projects">Projects</button>
-        <button type="button" class="dock-btn" data-station="about">About</button>
-        <button type="button" class="dock-btn" data-station="arcade">Arcade</button>
-        <button type="button" class="dock-btn" data-station="contact">Contact</button>
-        <span class="dock-sep" aria-hidden="true"></span>
-        <button type="button" class="dock-btn dock-btn--volt" id="matchPointBtn" aria-pressed="false">
-          Match Point
-        </button>
-        <button type="button" class="dock-btn" id="volleyBtn" title="Fire ball volley (B)">
-          Volley
-        </button>
-        <button type="button" class="dock-btn" id="sfxBtn" aria-pressed="false">SFX: Off</button>
-      </nav>
-    </div>
-
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
