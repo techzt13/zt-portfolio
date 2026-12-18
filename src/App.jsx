@@ -1,15 +1,36 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, MemoryRouter, Route, Routes } from 'react-router-dom';
-import CourtPage from './pages/CourtPage.jsx';
-import { ToolDetailPage, ToolsPage } from './pages/ToolsPage.jsx';
 import { isShareHost } from './share/isShareHost.js';
 
+const CourtPage = lazy(() => import('./pages/CourtPage.jsx'));
+const ToolsPage = lazy(() =>
+  import('./pages/ToolsPage.jsx').then((m) => ({ default: m.ToolsPage }))
+);
+const ToolDetailPage = lazy(() =>
+  import('./pages/ToolsPage.jsx').then((m) => ({ default: m.ToolDetailPage }))
+);
 const ShareApp = lazy(() => import('./share/ShareApp.jsx'));
+
+const shareFallbackStyle = {
+  minHeight: '100dvh',
+  display: 'grid',
+  placeItems: 'center',
+  background: '#06070a',
+  color: '#98a2b3',
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontSize: '13px',
+};
+
+const courtFallbackStyle = {
+  position: 'fixed',
+  inset: 0,
+  background: '#06070a',
+};
 
 export default function App() {
   if (isShareHost()) {
     return (
-      <Suspense fallback={<div className="share-boot">Loading share...</div>}>
+      <Suspense fallback={<div style={shareFallbackStyle}>Loading share...</div>}>
         <ShareApp />
       </Suspense>
     );
@@ -21,12 +42,14 @@ export default function App() {
 
   return (
     <Router>
-      <Routes>
-        <Route path="/" element={<CourtPage />} />
-        <Route path="/tools" element={<ToolsPage />} />
-        <Route path="/tools/:slug" element={<ToolDetailPage />} />
-        <Route path="*" element={<CourtPage />} />
-      </Routes>
+      <Suspense fallback={<div style={courtFallbackStyle} />}>
+        <Routes>
+          <Route path="/" element={<CourtPage />} />
+          <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/tools/:slug" element={<ToolDetailPage />} />
+          <Route path="*" element={<CourtPage />} />
+        </Routes>
+      </Suspense>
     </Router>
   );
 }
