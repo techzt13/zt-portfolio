@@ -21,7 +21,8 @@ import CodeEditor from './CodeEditor.jsx';
 import FilesPanel from './FilesPanel.jsx';
 import { LockModal, PasscodeGate } from './PasscodeModal.jsx';
 
-function formatExpiry(expiresAt) {
+function formatExpiry(expiresAt, pinned) {
+  if (pinned) return 'Pinned · Never expires';
   if (!expiresAt) return '7d after first edit';
   const diff = expiresAt - Date.now();
   if (diff <= 0) return 'Expiring soon';
@@ -67,6 +68,7 @@ export default function ShareRoomPage() {
   );
   const [files, setFiles] = useState([]);
   const [locked, setLocked] = useState(false);
+  const [pinned, setPinned] = useState(false);
   const [expiresAt, setExpiresAt] = useState(null);
   const [peers, setPeers] = useState([]);
   const [connStatus, setConnStatus] = useState('connecting');
@@ -227,6 +229,7 @@ export default function ShareRoomPage() {
         if (cancelled) return;
         if (data.locked && data.content === undefined) {
           setLocked(true);
+          setPinned(Boolean(data.pinned));
           setExpiresAt(data.expiresAt || null);
           setBootState({
             status: 'locked',
@@ -242,6 +245,7 @@ export default function ShareRoomPage() {
         setLanguage(data.language || detectLanguageFromSlug(slug));
         setFiles(data.files || []);
         setLocked(Boolean(data.locked));
+        setPinned(Boolean(data.pinned));
         setExpiresAt(data.expiresAt || null);
         setSyncState('Saved');
         setBootState({
@@ -317,6 +321,7 @@ export default function ShareRoomPage() {
           if (Array.isArray(msg.files)) setFiles(msg.files);
           if (msg.language) setLanguage(msg.language);
           setLocked(Boolean(msg.locked));
+          setPinned(Boolean(msg.pinned));
           if (msg.expiresAt !== undefined) setExpiresAt(msg.expiresAt);
 
           const ed = editorRef.current;
@@ -432,11 +437,18 @@ export default function ShareRoomPage() {
           return;
         }
 
+        if (msg.type === 'expiry_changed') {
+          setPinned(Boolean(msg.pinned));
+          if (msg.expiresAt !== undefined) setExpiresAt(msg.expiresAt);
+          return;
+        }
+
         if (msg.type === 'room_cleared' || msg.type === 'room_expired') {
           pushingRef.current = false;
           clearTimeout(pushSafetyRef.current);
           setFiles([]);
           setLocked(false);
+          setPinned(false);
           setExpiresAt(null);
           setRoomToken(slug, '');
           editorRef.current?.resetDocument(0, '', localClientIdRef.current);
@@ -558,6 +570,7 @@ export default function ShareRoomPage() {
       await clearRoom(slug);
       setFiles([]);
       setLocked(false);
+      setPinned(false);
       setExpiresAt(null);
       editorRef.current?.resetDocument(0, '', localClientIdRef.current);
       setSyncState('Saved');
@@ -897,7 +910,7 @@ export default function ShareRoomPage() {
           >
             Wrap: {lineWrap ? 'On' : 'Off'}
           </button>
-          <span>{formatExpiry(expiresAt)}</span>
+          <span>{formatExpiry(expiresAt, pinned)}</span>
           <span
             className={`share-save-pill ${
               syncState === 'Saved' ? 'is-saved' : 'is-syncing'

@@ -1,7 +1,9 @@
 import { ShareRoom } from './ShareRoom.js';
+import { ShareIndex } from './ShareIndex.js';
+import { verifyAdminRequest } from './adminAuth.js';
 import { normalizeSlug } from '../shared/slug.js';
 
-export { ShareRoom };
+export { ShareRoom, ShareIndex };
 
 export function isShareRequestHost(hostname) {
   if (!hostname) return false;
@@ -14,8 +16,170 @@ export function isShareRequestHost(hostname) {
   );
 }
 
+function noindexJson(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'Cache-Control': 'private, no-store',
+    },
+  });
+}
+
+function wrapAdminResponse(resp) {
+  if (resp.status === 101 || resp.webSocket) return resp;
+  const headers = new Headers(resp.headers);
+  headers.set('X-Robots-Tag', 'noindex, nofollow');
+  headers.set('Cache-Control', 'private, no-store');
+  return new Response(resp.body, {
+    status: resp.status,
+    statusText: resp.statusText,
+    headers,
+  });
+}
+
+async function forwardToRoomAsAdmin(request, env, slug, targetPath) {
+  const norm = normalizeSlug(slug);
+  if (!norm.ok) {
+    return noindexJson({ error: norm.error }, 400);
+  }
+  const id = env.SHARE_ROOM.idFromName(`room:${norm.slug}`);
+  const stub = env.SHARE_ROOM.get(id);
+
+  const forwardUrl = new URL(request.url);
+  forwardUrl.pathname = targetPath;
+  forwardUrl.searchParams.set('slug', norm.slug);
+
+  const headers = new Headers(request.headers);
+  headers.set('X-Share-Admin', '1');
+
+  const init = {
+    method: request.method,
+    headers,
+  };
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    init.body = request.body;
+  }
+
+  const resp = await stub.fetch(new Request(forwardUrl.toString(), init));
+  return wrapAdminResponse(resp);
+}
+
+async function handleAdminApi(request, env, url) {
+  const auth = await verifyAdminRequest(request, env);
+  if (!auth.ok) {
+    return noindexJson(
+      {
+        error: auth.error,
+        code: auth.code,
+        email: auth.email,
+      },
+      auth.status
+    );
+  }
+
+  const path = url.pathname;
+  const method = request.method.toUpperCase();
+  const indexStub = env.SHARE_INDEX.get(env.SHARE_INDEX.idFromName('global'));
+
+  if (method === 'GET' && path === '/_admin/api/overview') {
+    const resp = await indexStub.fetch('https://share-index/overview');
+    const data = await resp.json();
+    return noindexJson({ ...data, adminEmail: auth.email });
+  }
+
+  if (method === 'PATCH' && path === '/_admin/api/settings') {
+    const resp = await indexStub.fetch('https://share-index/settings', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: request.body,
+    });
+    return wrapAdminResponse(resp);
+  }
+
+  if (method === 'POST' && path === '/_admin/api/rooms/sync') {
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return noindexJson({ error: 'Invalid request body.' }, 400);
+    }
+    const slug = typeof body?.slug === 'string' ? body.slug : '';
+    const inspectUrl = new URL(request.url);
+    return forwardToRoomAsAdmin(
+      new Request(inspectUrl.toString(), { method: 'GET', headers: request.headers }),
+      env,
+      slug,
+      '/_internal/inspect'
+    );
+  }
+
+  if (method === 'GET' && path === '/_admin/api/rooms/detail') {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      '/_internal/inspect'
+    );
+  }
+
+  if (method === 'POST' && path === '/_admin/api/rooms/expiry') {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      '/_internal/expiry'
+    );
+  }
+
+  if (method === 'DELETE' && path === '/_admin/api/rooms/lock') {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      '/api/room/lock'
+    );
+  }
+
+  if (method === 'DELETE' && path === '/_admin/api/rooms') {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      '/api/room'
+    );
+  }
+
+  const adminDlMatch = path.match(/^\/_admin\/api\/rooms\/files\/([^/]+)\/download$/);
+  if (method === 'GET' && adminDlMatch) {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      `/api/room/files/${adminDlMatch[1]}/download`
+    );
+  }
+
+  const adminDelFileMatch = path.match(/^\/_admin\/api\/rooms\/files\/([^/]+)$/);
+  if (method === 'DELETE' && adminDelFileMatch) {
+    return forwardToRoomAsAdmin(
+      request,
+      env,
+      url.searchParams.get('slug') || '',
+      `/api/room/files/${adminDelFileMatch[1]}`
+    );
+  }
+
+  return noindexJson({ error: 'Not found' }, 404);
+}
+
 export default {
   async fetch(request, env) {
+    if (request.headers.has('X-Share-Admin')) {
+      return new Response('Forbidden', { status: 403 });
+    }
+
     const url = new URL(request.url);
     const hostname = url.hostname.toLowerCase();
 
@@ -31,6 +195,16 @@ export default {
       });
     }
 
+    if (url.pathname === '/_admin/api' || url.pathname.startsWith('/_admin/api/')) {
+      if (!isShareRequestHost(hostname)) {
+        return new Response('Not found', {
+          status: 404,
+          headers: { 'X-Robots-Tag': 'noindex, nofollow' },
+        });
+      }
+      return handleAdminApi(request, env, url);
+    }
+
     if (url.pathname.startsWith('/api/')) {
       if (!isShareRequestHost(hostname)) {
         return new Response('Not found', {
@@ -43,14 +217,7 @@ export default {
         const rawSlug = url.searchParams.get('slug') || '';
         const norm = normalizeSlug(rawSlug);
         if (!norm.ok) {
-          return new Response(JSON.stringify({ error: norm.error }), {
-            status: 400,
-            headers: {
-              'Content-Type': 'application/json; charset=utf-8',
-              'X-Robots-Tag': 'noindex, nofollow',
-              'Cache-Control': 'private, no-store',
-            },
-          });
+          return noindexJson({ error: norm.error }, 400);
         }
 
         const id = env.SHARE_ROOM.idFromName(`room:${norm.slug}`);
@@ -70,13 +237,7 @@ export default {
         });
       }
 
-      return new Response(JSON.stringify({ error: 'Not found' }), {
-        status: 404,
-        headers: {
-          'Content-Type': 'application/json; charset=utf-8',
-          'X-Robots-Tag': 'noindex, nofollow',
-        },
-      });
+      return noindexJson({ error: 'Not found' }, 404);
     }
 
     return env.ASSETS.fetch(request);

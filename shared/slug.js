@@ -16,6 +16,7 @@ export const SUPPORTED_LANGUAGES = [
 
 const RESERVED_SEGMENTS = new Set([
   'api',
+  '_admin',
   'assets',
   'robots.txt',
   'favicon.ico',

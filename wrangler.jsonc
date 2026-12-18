@@ -9,13 +9,17 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/robots.txt"]
+    "run_worker_first": ["/api/*", "/_admin/api/*", "/robots.txt"]
   },
   "durable_objects": {
     "bindings": [
       {
         "name": "SHARE_ROOM",
         "class_name": "ShareRoom"
+      },
+      {
+        "name": "SHARE_INDEX",
+        "class_name": "ShareIndex"
       }
     ]
   },
@@ -23,6 +27,10 @@
     {
       "tag": "v1",
       "new_sqlite_classes": ["ShareRoom"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["ShareIndex"]
     }
   ]
 }

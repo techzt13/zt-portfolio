@@ -6,7 +6,8 @@ import {
   normalizeSlug,
 } from '../shared/slug.js';
 
-const TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_TTL_DAYS = 7;
 const STALE_UPLOAD_MS = 15 * 60 * 1000;
 const MAX_DOC_BYTES = 512 * 1024;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -14,6 +15,7 @@ const MAX_ROOM_FILE_BYTES = 25 * 1024 * 1024;
 const MAX_FILES_PER_ROOM = 20;
 const CHUNK_SIZE = 512 * 1024;
 const MAX_STORED_UPDATES = 500;
+const SETTINGS_CACHE_MS = 15 * 1000;
 const VALID_LANGUAGES = new Set(SUPPORTED_LANGUAGES.map((item) => item.id));
 const PEER_COLORS = [
   '#d8ff26',
@@ -163,6 +165,8 @@ export class ShareRoom extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.unlockAttempts = [];
+    this.schemaChecked = false;
+    this.cachedSettings = null;
     this.ctx.setWebSocketAutoResponse(
       new WebSocketRequestResponsePair('ping', 'pong')
     );
@@ -177,8 +181,21 @@ export class ShareRoom extends DurableObject {
     return rows.length > 0;
   }
 
+  ensureRoomSchemaMigrations() {
+    if (this.schemaChecked) return;
+    const cols = this.sql.exec('PRAGMA table_info(room_meta)').toArray();
+    const hasPinned = cols.some((col) => col.name === 'pinned');
+    if (!hasPinned) {
+      this.sql.exec(
+        'ALTER TABLE room_meta ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0'
+      );
+    }
+    this.schemaChecked = true;
+  }
+
   loadMeta() {
     if (!this.hasRoomTable()) return null;
+    this.ensureRoomSchemaMigrations();
     const rows = this.sql.exec('SELECT * FROM room_meta WHERE id = 1').toArray();
     return rows[0] || null;
   }
@@ -192,10 +209,94 @@ export class ShareRoom extends DurableObject {
       .toArray();
   }
 
+  async getGlobalSettings(forceFresh = false) {
+    const fallback = {
+      defaultTtlDays: DEFAULT_TTL_DAYS,
+      uploadsEnabled: true,
+    };
+    if (!this.env?.SHARE_INDEX) return fallback;
+    const now = Date.now();
+    if (
+      !forceFresh &&
+      this.cachedSettings &&
+      now - this.cachedSettings.at < SETTINGS_CACHE_MS
+    ) {
+      return this.cachedSettings.value;
+    }
+
+    try {
+      const id = this.env.SHARE_INDEX.idFromName('global');
+      const stub = this.env.SHARE_INDEX.get(id);
+      const resp = await stub.fetch('https://share-index/settings');
+      if (resp.ok) {
+        const data = await resp.json();
+        const value = {
+          defaultTtlDays: Number(data?.defaultTtlDays || DEFAULT_TTL_DAYS),
+          uploadsEnabled:
+            typeof data?.uploadsEnabled === 'boolean'
+              ? data.uploadsEnabled
+              : true,
+        };
+        this.cachedSettings = { value, at: now };
+        return value;
+      }
+    } catch {
+      // Fallback to safe defaults if index lookup transiently fails
+    }
+
+    return fallback;
+  }
+
+  async syncToIndex(slug, meta = this.loadMeta()) {
+    if (!this.env?.SHARE_INDEX) return;
+    try {
+      const id = this.env.SHARE_INDEX.idFromName('global');
+      const stub = this.env.SHARE_INDEX.get(id);
+
+      if (!meta) {
+        await stub.fetch(
+          `https://share-index/room?slug=${encodeURIComponent(slug)}`,
+          { method: 'DELETE' }
+        );
+        return;
+      }
+
+      const fileAgg = this.sql
+        .exec(
+          'SELECT COUNT(*) AS cnt, COALESCE(SUM(size), 0) AS totalBytes FROM files WHERE complete = 1'
+        )
+        .toArray()[0];
+
+      const textBytes = encoder.encode(meta.content || '').byteLength;
+      const pinned = Boolean(meta.pinned);
+
+      await stub.fetch('https://share-index/upsert', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          slug: meta.slug || slug,
+          locked: Boolean(meta.passcode_hash),
+          pinned,
+          language: meta.language || 'plain',
+          textBytes,
+          fileCount: Number(fileAgg?.cnt || 0),
+          fileBytes: Number(fileAgg?.totalBytes || 0),
+          updatedAt: Number(meta.updated_at || Date.now()),
+          expiresAt: pinned ? null : Number(meta.expires_at),
+        }),
+      });
+    } catch {
+      // Index sync is best-effort and never blocks room edits
+    }
+  }
+
   async ensureInitialized(slug) {
     const now = Date.now();
-    const expiresAt = now + TTL_MS;
+    const settings = await this.getGlobalSettings(true);
+    const defaultExpiry = now + settings.defaultTtlDays * DAY_MS;
     const initialLang = detectLanguageFromSlug(slug);
+
+    let createdNew = false;
 
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`
@@ -208,8 +309,9 @@ export class ShareRoom extends DurableObject {
           passcode_salt TEXT,
           passcode_hash TEXT,
           session_secret TEXT,
+          pinned INTEGER NOT NULL DEFAULT 0,
           updated_at INTEGER NOT NULL,
-          expires_at INTEGER NOT NULL
+          expires_at INTEGER
         );
         CREATE TABLE IF NOT EXISTS doc_updates (
           version INTEGER PRIMARY KEY,
@@ -235,34 +337,51 @@ export class ShareRoom extends DurableObject {
         CREATE INDEX IF NOT EXISTS idx_file_chunks_file ON file_chunks(file_id);
       `);
 
+      this.ensureRoomSchemaMigrations();
+
       const existing = this.sql
         .exec('SELECT id FROM room_meta WHERE id = 1')
         .toArray();
       if (existing.length === 0) {
+        createdNew = true;
         this.sql.exec(
-          `INSERT INTO room_meta (id, slug, content, version, language, updated_at, expires_at)
-           VALUES (1, ?, '', 0, ?, ?, ?)`,
+          `INSERT INTO room_meta (id, slug, content, version, language, pinned, updated_at, expires_at)
+           VALUES (1, ?, '', 0, ?, 0, ?, ?)`,
           slug,
           initialLang,
           now,
-          expiresAt
+          defaultExpiry
         );
       }
     });
 
-    await this.ctx.storage.setAlarm(expiresAt);
+    if (createdNew) {
+      await this.ctx.storage.setAlarm(defaultExpiry);
+    }
     return this.loadMeta();
   }
 
   async touchRoom(now = Date.now()) {
-    const expiresAt = now + TTL_MS;
+    const meta = this.loadMeta();
+    if (!meta) return null;
+
+    if (meta.pinned) {
+      this.sql.exec('UPDATE room_meta SET updated_at = ? WHERE id = 1', now);
+      await this.ctx.storage.deleteAlarm();
+      return null;
+    }
+
+    const settings = await this.getGlobalSettings();
+    const defaultExpiry = now + settings.defaultTtlDays * DAY_MS;
+    const nextExpiry = Math.max(Number(meta.expires_at || 0), defaultExpiry);
+
     this.sql.exec(
       'UPDATE room_meta SET updated_at = ?, expires_at = ? WHERE id = 1',
       now,
-      expiresAt
+      nextExpiry
     );
-    await this.ctx.storage.setAlarm(expiresAt);
-    return expiresAt;
+    await this.ctx.storage.setAlarm(nextExpiry);
+    return nextExpiry;
   }
 
   async cookieNameForSlug(slug) {
@@ -270,7 +389,12 @@ export class ShareRoom extends DurableObject {
     return `zt_share_${digest.slice(0, 8)}`;
   }
 
+  isAdminRequest(request) {
+    return request.headers.get('X-Share-Admin') === '1';
+  }
+
   async isAuthorized(request, meta, slug) {
+    if (this.isAdminRequest(request)) return true;
     if (!meta || !meta.passcode_hash) return true;
     const url = new URL(request.url);
     const authHeader = request.headers.get('Authorization') || '';
@@ -341,6 +465,7 @@ export class ShareRoom extends DurableObject {
   }
 
   sendMissingOrSnapshot(ws, meta, sinceVersion) {
+    const expiresAt = meta.pinned ? null : meta.expires_at;
     if (
       sinceVersion < 0 ||
       sinceVersion > meta.version ||
@@ -351,7 +476,7 @@ export class ShareRoom extends DurableObject {
         version: meta.version,
         content: meta.content,
         language: meta.language,
-        expiresAt: meta.expires_at,
+        expiresAt,
       });
       return;
     }
@@ -369,7 +494,7 @@ export class ShareRoom extends DurableObject {
         version: meta.version,
         content: meta.content,
         language: meta.language,
-        expiresAt: meta.expires_at,
+        expiresAt,
       });
       return;
     }
@@ -383,8 +508,33 @@ export class ShareRoom extends DurableObject {
       type: 'updates',
       version: meta.version,
       updates,
-      expiresAt: meta.expires_at,
+      expiresAt,
     });
+  }
+
+  buildInspectPayload(slug, meta) {
+    const files = this.listFiles();
+    const pinned = Boolean(meta.pinned);
+    const textBytes = encoder.encode(meta.content || '').byteLength;
+    const fileBytes = files.reduce((sum, f) => sum + Number(f.size || 0), 0);
+
+    return {
+      exists: true,
+      slug: meta.slug || slug,
+      locked: Boolean(meta.passcode_hash),
+      pinned,
+      language: meta.language || detectLanguageFromSlug(slug),
+      version: meta.version ?? 0,
+      content: meta.content ?? '',
+      textBytes,
+      fileCount: files.length,
+      fileBytes,
+      totalBytes: textBytes + fileBytes,
+      files,
+      updatedAt: meta.updated_at ?? null,
+      expiresAt: pinned ? null : meta.expires_at ?? null,
+      onlineCount: this.ctx.getWebSockets().length,
+    };
   }
 
   async fetch(request) {
@@ -399,27 +549,142 @@ export class ShareRoom extends DurableObject {
     const path = url.pathname;
     const method = request.method.toUpperCase();
 
+    if (method === 'GET' && path === '/_internal/inspect') {
+      if (!this.isAdminRequest(request)) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+      const meta = this.loadMeta();
+      if (!meta) {
+        await this.syncToIndex(slug, null);
+        return jsonResponse({ exists: false, slug });
+      }
+      await this.syncToIndex(slug, meta);
+      return jsonResponse(this.buildInspectPayload(slug, meta));
+    }
+
+    if (method === 'POST' && path === '/_internal/expiry') {
+      if (!this.isAdminRequest(request)) {
+        return jsonResponse({ error: 'Forbidden' }, 403);
+      }
+      const meta = this.loadMeta();
+      if (!meta) {
+        return jsonResponse({ error: 'Room does not exist.' }, 404);
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: 'Invalid expiry request.' }, 400);
+      }
+
+      const mode = body?.mode;
+      const now = Date.now();
+      let nextPinned = Boolean(meta.pinned);
+      let nextExpiry = Number(meta.expires_at || now + DEFAULT_TTL_DAYS * DAY_MS);
+
+      if (mode === 'pin') {
+        nextPinned = true;
+        this.sql.exec('UPDATE room_meta SET pinned = 1 WHERE id = 1');
+        await this.ctx.storage.deleteAlarm();
+      } else if (mode === 'unpin') {
+        const settings = await this.getGlobalSettings(true);
+        const days = Number(body?.days ?? settings.defaultTtlDays);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+          return jsonResponse(
+            { error: 'Days must be between 1 and 3650.' },
+            400
+          );
+        }
+        nextPinned = false;
+        nextExpiry = now + Math.round(days) * DAY_MS;
+        this.sql.exec(
+          'UPDATE room_meta SET pinned = 0, expires_at = ? WHERE id = 1',
+          nextExpiry
+        );
+        await this.ctx.storage.setAlarm(nextExpiry);
+      } else if (mode === 'extend') {
+        const days = Number(body?.days);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+          return jsonResponse(
+            { error: 'Days must be between 1 and 3650.' },
+            400
+          );
+        }
+        const base =
+          !meta.pinned && meta.expires_at && Number(meta.expires_at) > now
+            ? Number(meta.expires_at)
+            : now;
+        nextPinned = false;
+        nextExpiry = base + Math.round(days) * DAY_MS;
+        this.sql.exec(
+          'UPDATE room_meta SET pinned = 0, expires_at = ? WHERE id = 1',
+          nextExpiry
+        );
+        await this.ctx.storage.setAlarm(nextExpiry);
+      } else if (mode === 'set_days') {
+        const days = Number(body?.days);
+        if (!Number.isFinite(days) || days < 1 || days > 3650) {
+          return jsonResponse(
+            { error: 'Days must be between 1 and 3650.' },
+            400
+          );
+        }
+        nextPinned = false;
+        nextExpiry = now + Math.round(days) * DAY_MS;
+        this.sql.exec(
+          'UPDATE room_meta SET pinned = 0, expires_at = ? WHERE id = 1',
+          nextExpiry
+        );
+        await this.ctx.storage.setAlarm(nextExpiry);
+      } else {
+        return jsonResponse({ error: 'Unknown expiry mode.' }, 400);
+      }
+
+      const updatedMeta = this.loadMeta();
+      const exposedExpiry = nextPinned ? null : nextExpiry;
+      this.broadcast({
+        type: 'expiry_changed',
+        expiresAt: exposedExpiry,
+        pinned: nextPinned,
+      });
+      await this.syncToIndex(slug, updatedMeta);
+
+      return jsonResponse({
+        ok: true,
+        room: this.buildInspectPayload(slug, updatedMeta),
+      });
+    }
+
     if (method === 'GET' && path === '/api/room') {
       const meta = this.loadMeta();
+      if (meta) {
+        this.ctx.waitUntil(this.syncToIndex(slug, meta));
+      }
+      const pinned = Boolean(meta?.pinned);
+      const expiresAt = pinned ? null : meta?.expires_at ?? null;
+
       if (meta?.passcode_hash && !(await this.isAuthorized(request, meta, slug))) {
         return jsonResponse({
           slug,
           locked: true,
+          pinned,
           exists: true,
-          expiresAt: meta.expires_at,
+          expiresAt,
         });
       }
 
       return jsonResponse({
         slug,
         locked: Boolean(meta?.passcode_hash),
+        pinned,
         exists: Boolean(meta),
         version: meta?.version ?? 0,
         content: meta?.content ?? '',
         language: meta?.language ?? detectLanguageFromSlug(slug),
         files: this.listFiles(),
         updatedAt: meta?.updated_at ?? null,
-        expiresAt: meta?.expires_at ?? null,
+        expiresAt,
       });
     }
 
@@ -463,6 +728,7 @@ export class ShareRoom extends DurableObject {
         cursor: null,
       });
 
+      const pinned = Boolean(meta?.pinned);
       const peers = this.getPeersList();
       this.safeSend(server, {
         type: 'init',
@@ -471,11 +737,12 @@ export class ShareRoom extends DurableObject {
         label,
         slug,
         locked: Boolean(meta?.passcode_hash),
+        pinned,
         version: meta?.version ?? 0,
         content: meta?.content ?? '',
         language: meta?.language ?? detectLanguageFromSlug(slug),
         files: this.listFiles(),
-        expiresAt: meta?.expires_at ?? null,
+        expiresAt: pinned ? null : meta?.expires_at ?? null,
         peers,
       });
 
@@ -517,7 +784,7 @@ export class ShareRoom extends DurableObject {
         return jsonResponse({ error: 'Wrong passcode.' }, 401);
       }
 
-      const token = await signToken(meta.session_secret, now + TTL_MS);
+      const token = await signToken(meta.session_secret, now + DEFAULT_TTL_DAYS * DAY_MS);
       const cookie = await this.makeAuthCookie(slug, token, isHttps);
       return jsonResponse(
         { ok: true, token },
@@ -560,8 +827,10 @@ export class ShareRoom extends DurableObject {
         secret
       );
       const expiresAt = await this.touchRoom(now);
+      const updatedMeta = this.loadMeta();
+      await this.syncToIndex(slug, updatedMeta);
 
-      const token = await signToken(secret, now + TTL_MS);
+      const token = await signToken(secret, now + DEFAULT_TTL_DAYS * DAY_MS);
       const cookie = await this.makeAuthCookie(slug, token, isHttps);
       const keepPeerId =
         typeof body?.keepPeerId === 'string' ? body.keepPeerId : null;
@@ -597,6 +866,8 @@ export class ShareRoom extends DurableObject {
           'UPDATE room_meta SET passcode_salt = NULL, passcode_hash = NULL, session_secret = NULL WHERE id = 1'
         );
         const expiresAt = await this.touchRoom(Date.now());
+        const updatedMeta = this.loadMeta();
+        await this.syncToIndex(slug, updatedMeta);
         this.broadcast({ type: 'lock_changed', locked: false, expiresAt });
       }
 
@@ -623,8 +894,10 @@ export class ShareRoom extends DurableObject {
         }
       }
 
+      this.schemaChecked = false;
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
+      await this.syncToIndex(slug, null);
 
       const clearCookie = await this.makeClearCookie(slug, isHttps);
       return jsonResponse(
@@ -641,6 +914,16 @@ export class ShareRoom extends DurableObject {
         !(await this.isAuthorized(request, existingMeta, slug))
       ) {
         return jsonResponse({ error: 'Unauthorized.' }, 401);
+      }
+
+      if (!this.isAdminRequest(request)) {
+        const settings = await this.getGlobalSettings(true);
+        if (!settings.uploadsEnabled) {
+          return jsonResponse(
+            { error: 'File uploads are currently paused by admin.' },
+            403
+          );
+        }
       }
 
       let body;
@@ -798,6 +1081,9 @@ export class ShareRoom extends DurableObject {
         fileId
       );
       const expiresAt = await this.touchRoom(now);
+      const updatedMeta = this.loadMeta();
+      await this.syncToIndex(slug, updatedMeta);
+
       const files = this.listFiles();
       const completed = files.find((f) => f.id === fileId) || null;
 
@@ -878,6 +1164,9 @@ export class ShareRoom extends DurableObject {
       });
 
       const expiresAt = await this.touchRoom(Date.now());
+      const updatedMeta = this.loadMeta();
+      await this.syncToIndex(slug, updatedMeta);
+
       const files = this.listFiles();
       this.broadcast({ type: 'files_changed', files, expiresAt });
       return jsonResponse({ ok: true, files, expiresAt });
@@ -939,6 +1228,8 @@ export class ShareRoom extends DurableObject {
         msg.language
       );
       const expiresAt = await this.touchRoom(Date.now());
+      const updatedMeta = this.loadMeta();
+      await this.syncToIndex(att.slug, updatedMeta);
       this.broadcast({
         type: 'language_changed',
         language: msg.language,
@@ -990,7 +1281,7 @@ export class ShareRoom extends DurableObject {
               version: meta.version,
               content: meta.content,
               language: meta.language,
-              expiresAt: meta.expires_at,
+              expiresAt: meta.pinned ? null : meta.expires_at,
             });
             return;
           }
@@ -1006,7 +1297,7 @@ export class ShareRoom extends DurableObject {
           version: meta.version,
           content: meta.content,
           language: meta.language,
-          expiresAt: meta.expires_at,
+          expiresAt: meta.pinned ? null : meta.expires_at,
         });
         return;
       }
@@ -1023,7 +1314,7 @@ export class ShareRoom extends DurableObject {
           version: meta.version,
           content: meta.content,
           language: meta.language,
-          expiresAt: meta.expires_at,
+          expiresAt: meta.pinned ? null : meta.expires_at,
         });
         return;
       }
@@ -1058,6 +1349,9 @@ export class ShareRoom extends DurableObject {
       });
 
       const expiresAt = await this.touchRoom(now);
+      const updatedMeta = this.loadMeta();
+      this.ctx.waitUntil(this.syncToIndex(att.slug, updatedMeta));
+
       this.broadcast({
         type: 'updates',
         version: newVersion,
@@ -1078,11 +1372,16 @@ export class ShareRoom extends DurableObject {
   async alarm() {
     const meta = this.loadMeta();
     const now = Date.now();
-    if (meta && now < meta.expires_at) {
+    if (meta?.pinned) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    if (meta && meta.expires_at && now < meta.expires_at) {
       await this.ctx.storage.setAlarm(meta.expires_at);
       return;
     }
 
+    const slug = meta?.slug || '';
     this.broadcast({ type: 'room_expired' });
     for (const sock of this.ctx.getWebSockets()) {
       try {
@@ -1092,7 +1391,11 @@ export class ShareRoom extends DurableObject {
       }
     }
 
+    this.schemaChecked = false;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+    if (slug) {
+      await this.syncToIndex(slug, null);
+    }
   }
 }

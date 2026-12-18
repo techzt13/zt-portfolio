@@ -1,8 +1,20 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import ShareHome from './ShareHome.jsx';
 import ShareRoomPage from './ShareRoomPage.jsx';
 import './share.css';
+
+const AdminPage = lazy(() => import('./AdminPage.jsx'));
+
+const adminFallbackStyle = {
+  minHeight: '100dvh',
+  display: 'grid',
+  placeItems: 'center',
+  background: '#06070a',
+  color: '#98a2b3',
+  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+  fontSize: '13px',
+};
 
 export default function ShareApp() {
   useEffect(() => {
@@ -30,6 +42,22 @@ export default function ShareApp() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<ShareHome />} />
+        <Route
+          path="/_admin"
+          element={
+            <Suspense fallback={<div style={adminFallbackStyle}>Loading admin...</div>}>
+              <AdminPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/_admin/*"
+          element={
+            <Suspense fallback={<div style={adminFallbackStyle}>Loading admin...</div>}>
+              <AdminPage />
+            </Suspense>
+          }
+        />
         <Route path="/*" element={<ShareRoomPage />} />
       </Routes>
     </BrowserRouter>
