@@ -399,11 +399,38 @@ export default {
       const disallow = hostname.startsWith('share.') || isGoRequestHost(hostname);
       const body = disallow
         ? 'User-agent: *\nDisallow: /\n'
-        : 'User-agent: *\nAllow: /\n';
+        : 'User-agent: *\nAllow: /\nSitemap: https://zacktudor.com/sitemap.xml\n';
       return new Response(body, {
         headers: {
           'Content-Type': 'text/plain; charset=utf-8',
           'Cache-Control': 'public, max-age=300',
+        },
+      });
+    }
+
+    if (url.pathname === '/sitemap.xml') {
+      if (hostname.startsWith('share.') || isGoRequestHost(hostname)) {
+        return new Response('Not found', {
+          status: 404,
+          headers: { 'X-Robots-Tag': 'noindex, nofollow' },
+        });
+      }
+      const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://zacktudor.com/</loc>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://zacktudor.com/tools</loc>
+    <priority>0.6</priority>
+  </url>
+</urlset>
+`;
+      return new Response(xml, {
+        headers: {
+          'Content-Type': 'application/xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=3600',
         },
       });
     }
@@ -457,6 +484,16 @@ export default {
       return noindexJson({ error: 'Not found' }, 404);
     }
 
-    return env.ASSETS.fetch(request);
+    const assetResp = await env.ASSETS.fetch(request);
+    if (hostname.startsWith('share.')) {
+      const headers = new Headers(assetResp.headers);
+      headers.set('X-Robots-Tag', 'noindex, nofollow');
+      return new Response(assetResp.body, {
+        status: assetResp.status,
+        statusText: assetResp.statusText,
+        headers,
+      });
+    }
+    return assetResp;
   },
 };
