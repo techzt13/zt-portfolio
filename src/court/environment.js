@@ -151,9 +151,9 @@ export function createEnvironment(canvas) {
 
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
-    0.42,
-    0.38,
-    0.96
+    0.24,
+    0.28,
+    0.98
   );
   composer.addPass(bloomPass);
 
@@ -238,7 +238,7 @@ export function createEnvironment(canvas) {
   const yellowTrimMat = new THREE.MeshStandardMaterial({
     color: 0xd8ff26,
     emissive: 0xd8ff26,
-    emissiveIntensity: 1.25,
+    emissiveIntensity: 0.55,
     roughness: 0.3,
   });
   const lampPodMat = new THREE.MeshStandardMaterial({
@@ -318,7 +318,7 @@ export function createEnvironment(canvas) {
       headPivot.add(pod);
     }
 
-    const coneMat = createVolumetricConeMaterial(0xeaf2ff, 0.048);
+    const coneMat = createVolumetricConeMaterial(0xeaf2ff, 0.022);
     coneMaterials.push(coneMat);
     const cone = new THREE.Mesh(coneGeo, coneMat);
     cone.position.y = -0.05;
@@ -329,8 +329,8 @@ export function createEnvironment(canvas) {
   }
   scene.add(towerGroup);
 
-  // Floating atmospheric stadium dust motes
-  const moteCount = 220;
+  // Sparse atmospheric stadium dust motes
+  const moteCount = 42;
   const motePos = new Float32Array(moteCount * 3);
   const moteSeed = new Float32Array(moteCount);
   for (let i = 0; i < moteCount; i++) {
@@ -364,8 +364,8 @@ export function createEnvironment(canvas) {
         pos.y += mod(uTime * speed * 0.35 + aSeed * 1.5, 4.8) * 0.14;
         pos.z += cos(uTime * speed * 0.8 + aSeed) * 0.22;
         vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
-        gl_PointSize = clamp((16.0 + uBoost * 10.0) / -mvPosition.z, 1.5, 6.5);
-        vAlpha = 0.26 + 0.24 * sin(uTime * 1.4 + aSeed) + uBoost * 0.25;
+        gl_PointSize = clamp((10.0 + uBoost * 6.0) / -mvPosition.z, 1.2, 4.0);
+        vAlpha = 0.12 + 0.1 * sin(uTime * 1.4 + aSeed) + uBoost * 0.14;
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -393,8 +393,8 @@ export function createEnvironment(canvas) {
     const rimTarget = new THREE.Color(active ? 0xffdf00 : 0xd8ff26);
 
     gsap.to(bloomPass, {
-      strength: active ? 0.58 : 0.42,
-      radius: active ? 0.46 : 0.38,
+      strength: active ? 0.38 : 0.24,
+      radius: active ? 0.34 : 0.28,
       duration: 0.75,
       ease: 'power2.out',
     });
@@ -431,7 +431,7 @@ export function createEnvironment(canvas) {
         duration: 0.65,
       });
       gsap.to(mat.uniforms.uOpacity, {
-        value: active ? 0.072 : 0.048,
+        value: active ? 0.045 : 0.022,
         duration: 0.65,
       });
     }

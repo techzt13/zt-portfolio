@@ -4,7 +4,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import {
   createBrushedSteelTexture,
   createCarbonTexture,
-  createHazardTexture,
   createPcbTexture,
   createTennisBallTexture,
   createContactShadowTexture,
@@ -107,7 +106,6 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
 
   const steelTex = createBrushedSteelTexture(maxAniso);
   const carbonTex = createCarbonTexture(maxAniso);
-  const hazardTex = createHazardTexture(maxAniso, 4);
   const pcbTex = createPcbTexture(maxAniso);
   const ballTex = createTennisBallTexture(maxAniso);
   const aoTex = createContactShadowTexture();
@@ -146,11 +144,6 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
     emissiveIntensity: 1.65,
     roughness: 0.28,
   });
-  const hazardMat = new THREE.MeshStandardMaterial({
-    map: hazardTex,
-    roughness: 0.55,
-    metalness: 0.25,
-  });
 
   // Texture loader helper
   const texLoader = new THREE.TextureLoader();
@@ -172,96 +165,11 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
   hexInner.position.y = 0.03;
   avatarStation.add(hexInner);
 
-  const hexRing = new THREE.Mesh(new THREE.TorusGeometry(0.59, 0.016, 6, 6), voltMat);
+  const hexRing = new THREE.Mesh(new THREE.TorusGeometry(0.59, 0.011, 6, 6), satinVoltMat);
   hexRing.rotation.x = Math.PI / 2;
   hexRing.rotation.z = Math.PI / 6;
   hexRing.position.y = 0.058;
   avatarStation.add(hexRing);
-
-  // Subtle upward holographic projection cone around shoes
-  const padBeamMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    blending: THREE.AdditiveBlending,
-    uniforms: {
-      uColor: { value: new THREE.Color(0xd8ff26) },
-      uOverclock: { value: 0 },
-    },
-    vertexShader: `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uOverclock;
-      varying vec2 vUv;
-      void main() {
-        float fade = pow(1.0 - vUv.y, 1.9);
-        float alpha = fade * (0.11 + uOverclock * 0.09);
-        gl_FragColor = vec4(uColor, alpha);
-      }
-    `,
-  });
-  const padBeam = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.44, 0.57, 0.52, 24, 1, true),
-    padBeamMat
-  );
-  padBeam.position.y = 0.31;
-  avatarStation.add(padBeam);
-
-  // 42 rising micro holo-sparks around the pad
-  const sparkCount = 42;
-  const spPos = new Float32Array(sparkCount * 3);
-  const spSeed = new Float32Array(sparkCount);
-  for (let i = 0; i < sparkCount; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = 0.28 + Math.random() * 0.32;
-    spPos[i * 3] = Math.cos(a) * r;
-    spPos[i * 3 + 1] = Math.random() * 1.75;
-    spPos[i * 3 + 2] = Math.sin(a) * r;
-    spSeed[i] = Math.random() * 6.28;
-  }
-  const spGeo = new THREE.BufferGeometry();
-  spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3));
-  spGeo.setAttribute('aSeed', new THREE.BufferAttribute(spSeed, 1));
-  const spMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 }, uOverclock: { value: 0 } },
-    vertexShader: `
-      attribute float aSeed;
-      uniform float uTime;
-      uniform float uOverclock;
-      varying float vFade;
-      void main() {
-        vec3 p = position;
-        float cycle = fract(p.y * 0.52 + uTime * (0.18 + uOverclock * 0.16) + aSeed * 0.1);
-        p.y = 0.08 + cycle * 1.72;
-        p.x += sin(uTime * 1.6 + aSeed) * 0.04;
-        p.z += cos(uTime * 1.3 + aSeed) * 0.04;
-        vFade = sin(cycle * 3.14159) * (0.45 + uOverclock * 0.4);
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(12.0 / -mv.z, 1.2, 4.0);
-        gl_Position = projectionMatrix * mv;
-      }
-    `,
-    fragmentShader: `
-      varying float vFade;
-      void main() {
-        vec2 d = gl_PointCoord - 0.5;
-        float r = dot(d, d);
-        if (r > 0.25) discard;
-        gl_FragColor = vec4(vec3(0.85, 1.0, 0.15) * 1.3, smoothstep(0.25, 0.0, r) * vFade);
-      }
-    `,
-  });
-  const avatarSparks = new THREE.Points(spGeo, spMat);
-  avatarStation.add(avatarSparks);
 
   // Depth-displaced real-face 3D hologram mesh (pivot damped smoothly toward camera yaw)
   const avatarPivot = new THREE.Group();
@@ -342,14 +250,9 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
         // Preserve Zack's authentic photo contrast without washing out dark clothes or blooming skin
         vec3 baseCol = tex.rgb * 1.02;
 
-        // Crisp subtle optic-yellow stadium edge rim + balanced Overclock outline
+        // Subtle rim reinforcement (new photo already carries studio volt rim lighting)
         vec3 voltCol = vec3(0.76, 0.98, 0.05);
-        vec3 col = baseCol + voltCol * fresnel * (0.22 + uOverclock * 0.42);
-
-        // Gentle grounding hologram shimmer ONLY at ankle/shoe emitter zone (face stays 100% pure)
-        float ankleMask = smoothstep(0.24, 0.0, vUv.y);
-        float scan = 0.5 + 0.5 * sin(vUv.y * 240.0 - uTime * 9.0);
-        col += voltCol * ankleMask * scan * (0.12 + uOverclock * 0.16);
+        vec3 col = baseCol + voltCol * fresnel * (0.08 + uOverclock * 0.18);
 
         gl_FragColor = vec4(col, tex.a);
       }
@@ -1289,7 +1192,7 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
   conAo.position.y = 0.004;
   contactGroup.add(conAo);
 
-  const towerPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.72), hazardMat);
+  const towerPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.22, 0.72), darkSteelMat);
   towerPlinth.position.y = 0.11;
   towerPlinth.castShadow = true;
   contactGroup.add(towerPlinth);
@@ -1481,8 +1384,6 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
   function setOverclock(active) {
     overclockState = active;
     avatarMat.uniforms.uOverclock.value = active ? 1.0 : 0.0;
-    padBeamMat.uniforms.uOverclock.value = active ? 1.0 : 0.0;
-    spMat.uniforms.uOverclock.value = active ? 1.0 : 0.0;
     paintJumbotron();
     paintContactTerminal();
     if (onProjectChange) {
@@ -1510,7 +1411,6 @@ export function createStations({ scene, maxAniso, arcadeGame, onProjectChange })
   function update(dt, elapsed, cameraPos) {
     const cdt = Math.min(dt, 0.05);
     avatarMat.uniforms.uTime.value = elapsed;
-    spMat.uniforms.uTime.value = elapsed;
     smMat.uniforms.uTime.value = elapsed;
 
     // Blink PCB LEDs

@@ -4,7 +4,6 @@ import {
   createCourtTextures,
   createNetTexture,
   createChainLinkTexture,
-  createHazardTexture,
   createBrushedSteelTexture,
   createTennisBallTexture,
   createContactShadowTexture,
@@ -17,7 +16,6 @@ export function createCourt({ scene, maxAniso }) {
   const courtTex = createCourtTextures(maxAniso);
   const netTex = createNetTexture(maxAniso);
   const fenceTex = createChainLinkTexture(maxAniso);
-  const hazardTex = createHazardTexture(maxAniso, 10);
   const steelTex = createBrushedSteelTexture(maxAniso);
   const ballTex = createTennisBallTexture(maxAniso);
   const aoTex = createContactShadowTexture();
@@ -49,25 +47,11 @@ export function createCourt({ scene, maxAniso }) {
   slab.receiveShadow = true;
   group.add(slab);
 
-  // Hazard bezel trim around front & side base plinth edges
-  const hazardMat = new THREE.MeshStandardMaterial({
-    map: hazardTex,
-    roughness: 0.55,
-    metalness: 0.2,
-  });
-  const trimFront = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.06, 0.05), hazardMat);
-  trimFront.position.set(0, 0.075, 4.105);
-  group.add(trimFront);
-
-  const trimBack = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.06, 0.05), hazardMat);
-  trimBack.position.set(0, 0.075, -4.105);
-  group.add(trimBack);
-
   // Recessed glowing optic-yellow perimeter underglow strip
   const underGlowMat = new THREE.MeshStandardMaterial({
     color: 0xd8ff26,
     emissive: 0xd8ff26,
-    emissiveIntensity: 1.08,
+    emissiveIntensity: 0.55,
     roughness: 0.25,
   });
   const rimStrip = new THREE.Mesh(new THREE.BoxGeometry(11.42, 0.012, 8.22), underGlowMat);
@@ -93,7 +77,7 @@ export function createCourt({ scene, maxAniso }) {
   const lineMat = new THREE.MeshStandardMaterial({
     color: 0xd8ff26,
     emissive: 0xd8ff26,
-    emissiveIntensity: 1.28,
+    emissiveIntensity: 0.82,
     roughness: 0.25,
   });
   const lineGroup = new THREE.Group();
@@ -157,7 +141,7 @@ export function createCourt({ scene, maxAniso }) {
       post.castShadow = true;
       fenceGroup.add(post);
 
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 10), underGlowMat);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 10), postMat);
       cap.position.set(px, 0.26 + h + 0.02, zPos);
       fenceGroup.add(cap);
     }
@@ -175,10 +159,6 @@ export function createCourt({ scene, maxAniso }) {
     skirt.position.set(midX, 0.26 + 0.16, zPos);
     skirt.castShadow = true;
     fenceGroup.add(skirt);
-
-    const yellowStripe = new THREE.Mesh(new THREE.BoxGeometry(segLen, 0.028, 0.056), underGlowMat);
-    yellowStripe.position.set(midX, 0.26 + 0.31, zPos);
-    fenceGroup.add(yellowStripe);
 
     const wirePanel = new THREE.Mesh(new THREE.PlaneGeometry(segLen, h - 0.36), meshMat);
     wirePanel.position.set(midX, 0.26 + 0.34 + (h - 0.36) * 0.5, zPos);
@@ -264,7 +244,7 @@ export function createCourt({ scene, maxAniso }) {
     new THREE.MeshStandardMaterial({
       color: 0xd8ff26,
       emissive: 0xd8ff26,
-      emissiveIntensity: 1.45,
+      emissiveIntensity: 0.95,
       roughness: 0.3,
     })
   );
@@ -286,13 +266,15 @@ export function createCourt({ scene, maxAniso }) {
   const emitterRing = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.016, 8, 28), underGlowMat);
   emitterRing.rotation.x = Math.PI / 2;
   emitterRing.position.set(0, 0.322, 0);
+  emitterRing.visible = false;
   group.add(emitterRing);
 
   // ==========================================================
-  // FLOATING 3D WIREFRAME / POINT-CLOUD HOLOGRAM ABOVE THE NET
+  // FLOATING 3D WIREFRAME / POINT-CLOUD HOLOGRAM ABOVE THE NET (Overclock only)
   // ==========================================================
   const holoRoot = new THREE.Group();
   holoRoot.position.set(0, 2.55, 0);
+  holoRoot.visible = false;
 
   // 1,600-point Fibonacci spherical tennis ball
   const dotCount = 1600;
@@ -376,79 +358,6 @@ export function createCourt({ scene, maxAniso }) {
   );
   holoRoot.add(seamTube);
 
-  // Counter-rotating microchip / PCB trace ring around the holographic ball
-  const chipRingGroup = new THREE.Group();
-  chipRingGroup.rotation.set(0.32, 0, -0.22);
-
-  const chipWirePts = [];
-  const halfChip = 0.96;
-  const chamfer = 0.22;
-  const poly = [
-    [-halfChip + chamfer, 0, -halfChip],
-    [halfChip - chamfer, 0, -halfChip],
-    [halfChip, 0, -halfChip + chamfer],
-    [halfChip, 0, halfChip - chamfer],
-    [halfChip - chamfer, 0, halfChip],
-    [-halfChip + chamfer, 0, halfChip],
-    [-halfChip, 0, halfChip - chamfer],
-    [-halfChip, 0, -halfChip + chamfer],
-  ];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i];
-    const b = poly[(i + 1) % poly.length];
-    chipWirePts.push(a[0], a[1], a[2], b[0], b[1], b[2]);
-  }
-  // Inner circular IC trace ring
-  const innerSegs = 40;
-  for (let i = 0; i < innerSegs; i++) {
-    const a0 = (i / innerSegs) * Math.PI * 2;
-    const a1 = ((i + 1) / innerSegs) * Math.PI * 2;
-    chipWirePts.push(
-      Math.cos(a0) * 0.82,
-      0,
-      Math.sin(a0) * 0.82,
-      Math.cos(a1) * 0.82,
-      0,
-      Math.sin(a1) * 0.82
-    );
-  }
-  // Chip pin leads outward
-  for (let i = -3; i <= 3; i += 2) {
-    const d = i * 0.16;
-    chipWirePts.push(d, 0, -halfChip, d, 0, -halfChip - 0.16);
-    chipWirePts.push(d, 0, halfChip, d, 0, halfChip + 0.16);
-    chipWirePts.push(-halfChip, 0, d, -halfChip - 0.16, 0, d);
-    chipWirePts.push(halfChip, 0, d, halfChip + 0.16, 0, d);
-  }
-
-  const chipWireGeo = new THREE.BufferGeometry();
-  chipWireGeo.setAttribute('position', new THREE.Float32BufferAttribute(chipWirePts, 3));
-  const chipWireMat = new THREE.LineBasicMaterial({
-    color: 0xd8ff26,
-    transparent: true,
-    opacity: 0.78,
-  });
-  const chipLines = new THREE.LineSegments(chipWireGeo, chipWireMat);
-  chipRingGroup.add(chipLines);
-
-  // Small glowing IC pin nodes
-  const pinGeo = new THREE.BoxGeometry(0.036, 0.036, 0.036);
-  const pinMat = new THREE.MeshBasicMaterial({ color: 0xffe84d });
-  for (let i = -3; i <= 3; i += 2) {
-    const d = i * 0.16;
-    for (const [px, pz] of [
-      [d, -halfChip - 0.18],
-      [d, halfChip + 0.18],
-      [-halfChip - 0.18, d],
-      [halfChip + 0.18, d],
-    ]) {
-      const node = new THREE.Mesh(pinGeo, pinMat);
-      node.position.set(px, 0, pz);
-      chipRingGroup.add(node);
-    }
-  }
-  holoRoot.add(chipRingGroup);
-
   // Crackling electric lightning arcs visible during Match Point / Overclock
   const arcGroup = new THREE.Group();
   arcGroup.visible = false;
@@ -521,7 +430,14 @@ export function createCourt({ scene, maxAniso }) {
   let volleyTimer = 0;
   let burstRemaining = 0;
   let overclockMode = false;
+  let hologramAllowed = true;
   let onBounceCallback = null;
+
+  function syncHoloVisibility() {
+    const show = overclockMode && hologramAllowed;
+    holoRoot.visible = show;
+    emitterRing.visible = show;
+  }
 
   function spawnOneBall(b) {
     const fromLeft = Math.random() > 0.5;
@@ -550,17 +466,18 @@ export function createCourt({ scene, maxAniso }) {
     overclockMode = active;
     arcGroup.visible = active;
     holoShaderMat.uniforms.uOverclock.value = active ? 1.0 : 0.0;
-    underGlowMat.emissiveIntensity = active ? 1.45 : 1.08;
-    lineMat.emissiveIntensity = active ? 1.72 : 1.28;
-    tapeMesh.material.emissiveIntensity = active ? 1.85 : 1.45;
+    underGlowMat.emissiveIntensity = active ? 0.95 : 0.55;
+    lineMat.emissiveIntensity = active ? 1.35 : 0.82;
+    tapeMesh.material.emissiveIntensity = active ? 1.45 : 0.95;
+    syncHoloVisibility();
     if (active) {
       triggerVolley(12);
     }
   }
 
   function setHologramVisible(val) {
-    holoRoot.visible = val;
-    emitterRing.visible = val;
+    hologramAllowed = Boolean(val);
+    syncHoloVisibility();
   }
 
   let arcTick = 0;
@@ -568,14 +485,12 @@ export function createCourt({ scene, maxAniso }) {
     const clampedDt = Math.min(dt, 0.05);
     holoShaderMat.uniforms.uTime.value = elapsed;
 
-    // Smoothly levitate and spin centerpiece wireframe tennis hologram
+    // Smoothly levitate and spin centerpiece wireframe tennis hologram (Overclock only)
     const spinMult = overclockMode ? 2.35 : 1.0;
     holoRoot.position.y = 2.55 + Math.sin(elapsed * 1.5) * 0.09;
     holoBallPoints.rotation.y += clampedDt * 0.48 * spinMult;
     holoBallPoints.rotation.x = Math.sin(elapsed * 0.5) * 0.22;
     seamTube.rotation.copy(holoBallPoints.rotation);
-    chipRingGroup.rotation.y -= clampedDt * 0.72 * spinMult;
-    chipRingGroup.rotation.z = -0.22 + Math.sin(elapsed * 0.9) * 0.08;
 
     // Update overclock lightning arcs around the floating ball
     if (overclockMode) {
@@ -669,7 +584,6 @@ export function createCourt({ scene, maxAniso }) {
     group,
     ballTex,
     steelTex,
-    hazardTex,
     aoTex,
     triggerVolley,
     setOverclock,

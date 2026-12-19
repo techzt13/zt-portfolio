@@ -87,11 +87,8 @@ export default function CourtPage() {
 
       <header className="hud-top">
         <div className="hud-brand">
-          <span className="hud-kicker">COURT 01 // HK</span>
+          <span className="hud-kicker">HK</span>
           <h1 className="hud-title">Zack Tudor</h1>
-        </div>
-        <div className="hud-hint" aria-hidden="true">
-          Drag to orbit · Scroll to zoom · Click stations
         </div>
       </header>
 
@@ -214,21 +211,12 @@ export default function CourtPage() {
           </button>
           <button
             type="button"
-            className="dock-btn"
-            id="volleyBtn"
-            title="Fire ball volley (B)"
-            onClick={() => apiRef.current?.triggerVolley(8)}
-          >
-            Volley
-          </button>
-          <button
-            type="button"
             className={`dock-btn${sfxOn ? ' is-active' : ''}`}
             id="sfxBtn"
             aria-pressed={sfxOn}
             onClick={() => apiRef.current?.toggleSfx()}
           >
-            {sfxOn ? 'SFX: On' : 'SFX: Off'}
+            {sfxOn ? 'SFX On' : 'SFX'}
           </button>
         </nav>
       </div>
