@@ -2,7 +2,7 @@
 
 Interactive 3D portfolio built with **React 19**, **Vite**, **React Router**, **Three.js**, and **GSAP**, hosted on Cloudflare Workers Static Assets.
 
-- **`/`** — **Midnight Cyber Court**: playable 3D WebGL scene with stations for Projects (`Speakly`, `Bits & Boards`, `AIOS`, `ToolBox`), About (`ZACK // TECH BENCH`), playable `Court Rally` Arcade CRT, Contact Comms Tower, and Match Point Overclock mode.
+- **`/`** — **Interactive 3D Court**: playable 3D WebGL scene with stations for Projects (`Speakly`, `Bits & Boards`, `AIOS`, `ToolBox`), About (`ZACK // TECH BENCH`), playable `Court Rally` Arcade CRT, Contact Comms Tower, and Match Point Overclock mode.
 - **`/tools` & `/tools/:slug`** — Modular browser utilities hub wired cleanly for adding new tools without touching the 3D court.
 - **`share.zacktudor.com/<name>`** — Hidden live text/code pad and drag-and-drop file drop hosted on the same Worker using SQLite-backed Durable Objects (`ShareRoom`). Zero links from the main site.
 - **`share.zacktudor.com/_admin`** — Admin console locked via Cloudflare Access (cryptographically verifying `zackt.atp@gmail.com`) to list rooms (`ShareIndex` DO), extend or pin expiry, inspect/delete files, unlock rooms, pause uploads, and manage `go.zacktudor.com` short links + instant QR codes.

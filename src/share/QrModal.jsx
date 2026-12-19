@@ -8,7 +8,7 @@ const QR_THEMES = {
     color: { dark: '#06070a', light: '#ffffff' },
   },
   volt: {
-    label: 'Midnight Volt',
+    label: 'Dark Volt',
     color: { dark: '#d8ff26', light: '#06070a' },
   },
 };
