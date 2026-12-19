@@ -1,7 +1,13 @@
 import { ShareRoom } from './ShareRoom.js';
 import { ShareIndex } from './ShareIndex.js';
 import { verifyAdminRequest } from './adminAuth.js';
+import {
+  renderGoLanding,
+  renderGoStatusPage,
+  renderPasscodeGate,
+} from './goPages.js';
 import { normalizeSlug } from '../shared/slug.js';
+import { normalizeShortSlug } from '../shared/shortlink.js';
 
 export { ShareRoom, ShareIndex };
 
@@ -14,6 +20,12 @@ export function isShareRequestHost(hostname) {
     h === 'localhost' ||
     h === '127.0.0.1'
   );
+}
+
+export function isGoRequestHost(hostname) {
+  if (!hostname) return false;
+  const h = hostname.toLowerCase();
+  return h === 'go.zacktudor.com' || h.startsWith('go.');
 }
 
 function noindexJson(data, status = 200) {
@@ -36,6 +48,171 @@ function wrapAdminResponse(resp) {
     status: resp.status,
     statusText: resp.statusText,
     headers,
+  });
+}
+
+async function handleGoRequest(request, env, url) {
+  const method = request.method.toUpperCase();
+
+  if (url.pathname === '/favicon.ico') {
+    if (method === 'GET' || method === 'HEAD') {
+      return new Response(null, { status: 204 });
+    }
+    return new Response('Method Not Allowed', { status: 405 });
+  }
+
+  if (url.pathname === '/') {
+    if (method === 'GET' || method === 'HEAD') {
+      return renderGoLanding({ method });
+    }
+    return renderGoStatusPage({
+      status: 405,
+      code: '405',
+      heading: 'Method not allowed',
+      detail: 'Use GET to open a short link.',
+      method,
+    });
+  }
+
+  const trimmedPath = url.pathname.replace(/^\/+|\/+$/g, '');
+  if (!trimmedPath || trimmedPath.includes('/')) {
+    return renderGoStatusPage({
+      status: 404,
+      code: '404',
+      heading: 'Link not found',
+      detail: 'No short link exists at this path.',
+      method,
+    });
+  }
+
+  const norm = normalizeShortSlug(trimmedPath);
+  if (!norm.ok) {
+    return renderGoStatusPage({
+      status: 404,
+      code: '404',
+      heading: 'Link not found',
+      detail: 'No short link exists at this path.',
+      method,
+    });
+  }
+
+  if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
+    return renderGoStatusPage({
+      status: 405,
+      code: '405',
+      heading: 'Method not allowed',
+      detail: 'Use GET or POST to open this short link.',
+      method,
+    });
+  }
+
+  let passcode = '';
+  if (method === 'POST') {
+    const ct = (request.headers.get('Content-Type') || '').toLowerCase();
+    try {
+      if (ct.includes('application/json')) {
+        const json = await request.json();
+        passcode = typeof json?.passcode === 'string' ? json.passcode : '';
+      } else {
+        const form = await request.formData();
+        const val = form.get('passcode');
+        passcode = typeof val === 'string' ? val : '';
+      }
+    } catch {
+      passcode = '';
+    }
+  }
+
+  const indexStub = env.SHARE_INDEX.get(env.SHARE_INDEX.idFromName('global'));
+  const resolveResp = await indexStub.fetch('https://share-index/links/resolve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      slug: norm.slug,
+      passcode,
+      countClick: method !== 'HEAD',
+    }),
+  });
+
+  const result = await resolveResp.json();
+
+  if (result.status === 'redirect' && result.targetUrl) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: result.targetUrl,
+        'Cache-Control': 'private, no-store',
+        'Referrer-Policy': 'no-referrer',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    });
+  }
+
+  if (result.status === 'locked') {
+    return renderPasscodeGate({
+      slug: result.slug || norm.slug,
+      title: result.title || '',
+      status: 200,
+      method,
+    });
+  }
+
+  if (result.status === 'wrong_passcode') {
+    return renderPasscodeGate({
+      slug: result.slug || norm.slug,
+      title: result.title || '',
+      errorMessage: 'Wrong passcode. Try again.',
+      status: 401,
+      method,
+    });
+  }
+
+  if (result.status === 'rate_limited') {
+    return renderPasscodeGate({
+      slug: result.slug || norm.slug,
+      title: result.title || '',
+      errorMessage: 'Too many attempts. Wait a minute and try again.',
+      status: 429,
+      method,
+    });
+  }
+
+  if (result.status === 'paused') {
+    return renderGoStatusPage({
+      status: 410,
+      code: 'LINK PAUSED',
+      heading: 'This link is paused',
+      detail: 'The owner temporarily disabled this short link.',
+      method,
+    });
+  }
+
+  if (result.status === 'expired') {
+    return renderGoStatusPage({
+      status: 410,
+      code: 'LINK EXPIRED',
+      heading: 'This link has expired',
+      detail: 'This short link is past its expiration date.',
+      method,
+    });
+  }
+
+  if (result.status === 'limit_reached') {
+    return renderGoStatusPage({
+      status: 410,
+      code: 'LIMIT REACHED',
+      heading: 'Click limit reached',
+      detail: 'This short link reached its maximum number of clicks.',
+      method,
+    });
+  }
+
+  return renderGoStatusPage({
+    status: 404,
+    code: '404',
+    heading: 'Link not found',
+    detail: 'No short link exists at this path.',
+    method,
   });
 }
 
@@ -96,6 +273,41 @@ async function handleAdminApi(request, env, url) {
       body: request.body,
     });
     return wrapAdminResponse(resp);
+  }
+
+  if (path === '/_admin/api/links') {
+    if (method === 'GET') {
+      const resp = await indexStub.fetch('https://share-index/links');
+      return wrapAdminResponse(resp);
+    }
+    if (method === 'POST') {
+      const resp = await indexStub.fetch('https://share-index/links', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: request.body,
+      });
+      return wrapAdminResponse(resp);
+    }
+    if (method === 'PATCH') {
+      const qs = new URLSearchParams({
+        slug: url.searchParams.get('slug') || '',
+      }).toString();
+      const resp = await indexStub.fetch(`https://share-index/links?${qs}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: request.body,
+      });
+      return wrapAdminResponse(resp);
+    }
+    if (method === 'DELETE') {
+      const qs = new URLSearchParams({
+        slug: url.searchParams.get('slug') || '',
+      }).toString();
+      const resp = await indexStub.fetch(`https://share-index/links?${qs}`, {
+        method: 'DELETE',
+      });
+      return wrapAdminResponse(resp);
+    }
   }
 
   if (method === 'POST' && path === '/_admin/api/rooms/sync') {
@@ -184,7 +396,8 @@ export default {
     const hostname = url.hostname.toLowerCase();
 
     if (url.pathname === '/robots.txt') {
-      const body = hostname.startsWith('share.')
+      const disallow = hostname.startsWith('share.') || isGoRequestHost(hostname);
+      const body = disallow
         ? 'User-agent: *\nDisallow: /\n'
         : 'User-agent: *\nAllow: /\n';
       return new Response(body, {
@@ -193,6 +406,10 @@ export default {
           'Cache-Control': 'public, max-age=300',
         },
       });
+    }
+
+    if (isGoRequestHost(hostname)) {
+      return handleGoRequest(request, env, url);
     }
 
     if (url.pathname === '/_admin/api' || url.pathname.startsWith('/_admin/api/')) {

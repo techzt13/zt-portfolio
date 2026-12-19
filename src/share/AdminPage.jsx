@@ -5,6 +5,7 @@ import {
   deleteRoomFile,
   fetchAdminFileBlob,
   forceUnlockRoom,
+  getLinks,
   getOverview,
   getRoomDetail,
   syncRoom,
@@ -12,6 +13,7 @@ import {
   updateSettings,
 } from './adminApi.js';
 import { normalizeSlug } from '../../shared/slug.js';
+import ShortLinksTab from './ShortLinksTab.jsx';
 import './admin.css';
 
 const RASTER_IMAGE_TYPES = new Set([
@@ -99,6 +101,24 @@ export default function AdminPage() {
     uploadsEnabled: true,
   });
 
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('tab') === 'links' ? 'links' : 'rooms';
+    } catch {
+      return 'rooms';
+    }
+  });
+  const [links, setLinks] = useState([]);
+  const [linkStats, setLinkStats] = useState({
+    linkCount: 0,
+    activeCount: 0,
+    lockedCount: 0,
+    pausedCount: 0,
+    inactiveCount: 0,
+    totalClicks: 0,
+  });
+
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [sortBy, setSortBy] = useState('updated');
@@ -128,15 +148,32 @@ export default function AdminPage() {
     setBanner({ text, tone });
   }, []);
 
+  const switchTab = useCallback((nextTab) => {
+    setActiveTab(nextTab);
+    try {
+      const nextUrl = new URL(window.location.href);
+      if (nextTab === 'links') {
+        nextUrl.searchParams.set('tab', 'links');
+      } else {
+        nextUrl.searchParams.delete('tab');
+      }
+      window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+    } catch {
+      // Ignore history restrictions
+    }
+  }, []);
+
   const refreshOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getOverview();
+      const [data, linksData] = await Promise.all([getOverview(), getLinks()]);
       setAuthError(null);
       setAdminEmail(data.adminEmail || 'zackt.atp@gmail.com');
       setRooms(data.rooms || []);
       if (data.stats) setStats(data.stats);
       if (data.settings) setSettings(data.settings);
+      setLinks(linksData?.links || []);
+      if (linksData?.stats) setLinkStats(linksData.stats);
     } catch (err) {
       setAuthError({
         status: err.status || 500,
@@ -442,7 +479,7 @@ export default function AdminPage() {
           <div className="admin-header-left">
             <div>
               <span className="share-kicker">ADMIN // SHARE.ZACKTUDOR.COM</span>
-              <h1 className="admin-title">Room &amp; File Manager</h1>
+              <h1 className="admin-title">Share &amp; Links Admin</h1>
             </div>
             <span className="admin-email-badge">{adminEmail}</span>
           </div>
@@ -465,6 +502,25 @@ export default function AdminPage() {
           </div>
         </header>
 
+        <nav className="admin-tabs" aria-label="Admin sections">
+          <button
+            type="button"
+            className={`admin-tab ${activeTab === 'rooms' ? 'is-active' : ''}`}
+            onClick={() => switchTab('rooms')}
+          >
+            <span>Rooms &amp; Files</span>
+            <span className="admin-tab-count">{stats.roomCount}</span>
+          </button>
+          <button
+            type="button"
+            className={`admin-tab ${activeTab === 'links' ? 'is-active' : ''}`}
+            onClick={() => switchTab('links')}
+          >
+            <span>Short Links (go)</span>
+            <span className="admin-tab-count">{linkStats.linkCount}</span>
+          </button>
+        </nav>
+
         {banner && (
           <div className={`share-banner is-${banner.tone}`} role="status">
             <span>{banner.text}</span>
@@ -478,6 +534,15 @@ export default function AdminPage() {
           </div>
         )}
 
+        {activeTab === 'links' ? (
+          <ShortLinksTab
+            links={links}
+            stats={linkStats}
+            onRefresh={refreshOverview}
+            showToast={showToast}
+          />
+        ) : (
+          <>
         <section className="admin-kpis" aria-label="Storage and room stats">
           <div className="admin-kpi">
             <span className="admin-kpi-label">ACTIVE ROOMS</span>
@@ -1064,6 +1129,8 @@ export default function AdminPage() {
             </aside>
           )}
         </section>
+          </>
+        )}
       </div>
 
       {confirmDeleteSlug && (

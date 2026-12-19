@@ -1,7 +1,18 @@
 import { DurableObject } from 'cloudflare:workers';
+import {
+  generateShortCode,
+  normalizeShortSlug,
+  validateTargetUrl,
+} from '../shared/shortlink.js';
 
 const FREE_STORAGE_QUOTA_BYTES = 5 * 1024 * 1024 * 1024;
 const EXPIRY_PRUNE_GRACE_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_CLICKS_CAP = 1_000_000;
+const FAIL_WINDOW_MS = 60 * 1000;
+const MAX_FAIL_ATTEMPTS = 10;
+
+const encoder = new TextEncoder();
 
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -13,11 +24,147 @@ function jsonResponse(data, status = 200) {
   });
 }
 
+function bytesToHex(bytes) {
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function hexToBytes(hex) {
+  if (typeof hex !== 'string' || hex.length % 2 !== 0) return null;
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    const val = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    if (Number.isNaN(val)) return null;
+    out[i] = val;
+  }
+  return out;
+}
+
+function timingSafeEqualHex(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) {
+    return false;
+  }
+  const bytesA = hexToBytes(a);
+  const bytesB = hexToBytes(b);
+  if (!bytesA || !bytesB || bytesA.length !== bytesB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < bytesA.length; i += 1) {
+    diff |= bytesA[i] ^ bytesB[i];
+  }
+  return diff === 0;
+}
+
+function randomHex(numBytes) {
+  const bytes = new Uint8Array(numBytes);
+  crypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
+}
+
+async function hashPasscode(passcode, saltHex) {
+  const saltBytes = hexToBytes(saltHex);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(passcode),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt: saltBytes,
+      iterations: 100000,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return bytesToHex(new Uint8Array(bits));
+}
+
+function serializeShortLink(row, now = Date.now()) {
+  const enabled = Boolean(row.enabled);
+  const clicks = Number(row.clicks || 0);
+  const maxClicks =
+    row.max_clicks === null || row.max_clicks === undefined
+      ? null
+      : Number(row.max_clicks);
+  const expiresAt =
+    row.expires_at === null || row.expires_at === undefined
+      ? null
+      : Number(row.expires_at);
+
+  let status = 'active';
+  if (!enabled) {
+    status = 'paused';
+  } else if (expiresAt !== null && now >= expiresAt) {
+    status = 'expired';
+  } else if (maxClicks !== null && clicks >= maxClicks) {
+    status = 'limit_reached';
+  }
+
+  return {
+    slug: row.slug,
+    targetUrl: row.target_url,
+    title: row.title || '',
+    clicks,
+    maxClicks,
+    expiresAt,
+    locked: Boolean(row.passcode_hash),
+    enabled,
+    status,
+    createdAt: Number(row.created_at),
+    updatedAt: Number(row.updated_at),
+    lastClickedAt:
+      row.last_clicked_at === null || row.last_clicked_at === undefined
+        ? null
+        : Number(row.last_clicked_at),
+  };
+}
+
+function parseMaxClicks(raw) {
+  if (raw === null || raw === '' || raw === undefined) {
+    return { ok: true, value: null };
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > MAX_CLICKS_CAP) {
+    return {
+      ok: false,
+      error: `maxClicks must be an integer between 1 and ${MAX_CLICKS_CAP}.`,
+    };
+  }
+  return { ok: true, value: n };
+}
+
+function parseExpiry(body, now) {
+  if ('expiresDays' in body && body.expiresDays !== '' && body.expiresDays !== null && body.expiresDays !== undefined) {
+    const days = Number(body.expiresDays);
+    if (!Number.isFinite(days) || days <= 0 || days > 3650) {
+      return { ok: false, error: 'expiresDays must be between 0.01 and 3650.' };
+    }
+    return { ok: true, value: now + Math.round(days * DAY_MS) };
+  }
+  if ('expiresAt' in body) {
+    if (body.expiresAt === '' || body.expiresAt === null || body.expiresAt === undefined) {
+      return { ok: true, value: null };
+    }
+    const ts = Number(body.expiresAt);
+    if (!Number.isFinite(ts) || !Number.isInteger(ts) || ts <= 0) {
+      return { ok: false, error: 'expiresAt must be a positive timestamp.' };
+    }
+    return { ok: true, value: ts };
+  }
+  if ('expiresDays' in body && (body.expiresDays === '' || body.expiresDays === null)) {
+    return { ok: true, value: null };
+  }
+  return { ok: true, provided: false, value: null };
+}
+
 export class ShareIndex extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.schemaReady = false;
+    this.linkFailAttempts = new Map();
   }
 
   ensureSchema() {
@@ -44,6 +191,22 @@ export class ShareIndex extends DurableObject {
           uploads_enabled INTEGER NOT NULL DEFAULT 1,
           updated_at INTEGER NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS short_links (
+          slug TEXT PRIMARY KEY,
+          target_url TEXT NOT NULL,
+          title TEXT NOT NULL DEFAULT '',
+          clicks INTEGER NOT NULL DEFAULT 0,
+          max_clicks INTEGER,
+          expires_at INTEGER,
+          passcode_salt TEXT,
+          passcode_hash TEXT,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          last_clicked_at INTEGER
+        );
+        CREATE INDEX IF NOT EXISTS idx_short_links_created ON short_links(created_at DESC);
       `);
 
       const existing = this.sql
@@ -262,6 +425,388 @@ export class ShareIndex extends DurableObject {
       }
       this.sql.exec('DELETE FROM rooms WHERE slug = ?', slug);
       return jsonResponse({ ok: true });
+    }
+
+    if (method === 'GET' && path === '/links') {
+      const now = Date.now();
+      const rows = this.sql
+        .exec(
+          `SELECT
+            slug,
+            target_url,
+            title,
+            clicks,
+            max_clicks,
+            expires_at,
+            passcode_hash,
+            enabled,
+            created_at,
+            updated_at,
+            last_clicked_at
+          FROM short_links
+          ORDER BY created_at DESC`
+        )
+        .toArray();
+
+      let activeCount = 0;
+      let lockedCount = 0;
+      let pausedCount = 0;
+      let inactiveCount = 0;
+      let totalClicks = 0;
+
+      const links = rows.map((row) => {
+        const item = serializeShortLink(row, now);
+        totalClicks += item.clicks;
+        if (item.locked) lockedCount += 1;
+        if (item.status === 'active') {
+          activeCount += 1;
+        } else {
+          inactiveCount += 1;
+          if (item.status === 'paused') pausedCount += 1;
+        }
+        return item;
+      });
+
+      return jsonResponse({
+        links,
+        stats: {
+          linkCount: links.length,
+          activeCount,
+          lockedCount,
+          pausedCount,
+          inactiveCount,
+          totalClicks,
+        },
+      });
+    }
+
+    if (method === 'POST' && path === '/links') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: 'Invalid link payload.' }, 400);
+      }
+
+      const targetCheck = validateTargetUrl(body?.targetUrl);
+      if (!targetCheck.ok) {
+        return jsonResponse({ error: targetCheck.error }, 400);
+      }
+
+      let slug = '';
+      if (typeof body?.slug === 'string' && body.slug.trim()) {
+        const norm = normalizeShortSlug(body.slug);
+        if (!norm.ok) {
+          return jsonResponse({ error: norm.error }, 400);
+        }
+        const existing = this.sql
+          .exec('SELECT slug FROM short_links WHERE slug = ?', norm.slug)
+          .toArray();
+        if (existing.length > 0) {
+          return jsonResponse(
+            { error: `Short link "/${norm.slug}" already exists.` },
+            409
+          );
+        }
+        slug = norm.slug;
+      } else {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          const candidate = generateShortCode(6);
+          const existing = this.sql
+            .exec('SELECT slug FROM short_links WHERE slug = ?', candidate)
+            .toArray();
+          if (existing.length === 0) {
+            slug = candidate;
+            break;
+          }
+        }
+        if (!slug) {
+          return jsonResponse({ error: 'Could not allocate unique short code.' }, 500);
+        }
+      }
+
+      const title =
+        typeof body?.title === 'string' ? body.title.trim().slice(0, 120) : '';
+
+      const maxClicksCheck = parseMaxClicks(body?.maxClicks);
+      if (!maxClicksCheck.ok) {
+        return jsonResponse({ error: maxClicksCheck.error }, 400);
+      }
+
+      const now = Date.now();
+      const expiryCheck = parseExpiry(body || {}, now);
+      if (!expiryCheck.ok) {
+        return jsonResponse({ error: expiryCheck.error }, 400);
+      }
+
+      let passcodeSalt = null;
+      let passcodeHash = null;
+      if (typeof body?.passcode === 'string' && body.passcode.length > 0) {
+        if (body.passcode.length < 4 || body.passcode.length > 64) {
+          return jsonResponse(
+            { error: 'Passcode must be between 4 and 64 characters.' },
+            400
+          );
+        }
+        passcodeSalt = randomHex(16);
+        passcodeHash = await hashPasscode(body.passcode, passcodeSalt);
+      }
+
+      this.sql.exec(
+        `INSERT INTO short_links (
+          slug, target_url, title, clicks, max_clicks, expires_at,
+          passcode_salt, passcode_hash, enabled, created_at, updated_at, last_clicked_at
+        ) VALUES (?, ?, ?, 0, ?, ?, ?, ?, 1, ?, ?, NULL)`,
+        slug,
+        targetCheck.url,
+        title,
+        maxClicksCheck.value,
+        expiryCheck.provided === false ? null : expiryCheck.value,
+        passcodeSalt,
+        passcodeHash,
+        now,
+        now
+      );
+
+      const inserted = this.sql
+        .exec('SELECT * FROM short_links WHERE slug = ?', slug)
+        .toArray()[0];
+
+      return jsonResponse({ link: serializeShortLink(inserted, now) }, 201);
+    }
+
+    if (method === 'PATCH' && path === '/links') {
+      const norm = normalizeShortSlug(url.searchParams.get('slug') || '');
+      if (!norm.ok) {
+        return jsonResponse({ error: norm.error }, 400);
+      }
+
+      const existing = this.sql
+        .exec('SELECT * FROM short_links WHERE slug = ?', norm.slug)
+        .toArray()[0];
+      if (!existing) {
+        return jsonResponse({ error: 'Short link not found.' }, 404);
+      }
+
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: 'Invalid update payload.' }, 400);
+      }
+
+      const now = Date.now();
+      let targetUrl = existing.target_url;
+      let title = existing.title || '';
+      let enabled = existing.enabled ? 1 : 0;
+      let maxClicks =
+        existing.max_clicks === null || existing.max_clicks === undefined
+          ? null
+          : Number(existing.max_clicks);
+      let expiresAt =
+        existing.expires_at === null || existing.expires_at === undefined
+          ? null
+          : Number(existing.expires_at);
+      let passcodeSalt = existing.passcode_salt ?? null;
+      let passcodeHash = existing.passcode_hash ?? null;
+      let clicks = Number(existing.clicks || 0);
+      let lastClickedAt =
+        existing.last_clicked_at === null || existing.last_clicked_at === undefined
+          ? null
+          : Number(existing.last_clicked_at);
+
+      if (body && 'targetUrl' in body) {
+        const targetCheck = validateTargetUrl(body.targetUrl);
+        if (!targetCheck.ok) {
+          return jsonResponse({ error: targetCheck.error }, 400);
+        }
+        targetUrl = targetCheck.url;
+      }
+
+      if (body && 'title' in body) {
+        title =
+          typeof body.title === 'string' ? body.title.trim().slice(0, 120) : '';
+      }
+
+      if (body && 'enabled' in body) {
+        if (typeof body.enabled !== 'boolean') {
+          return jsonResponse({ error: 'enabled must be a boolean.' }, 400);
+        }
+        enabled = body.enabled ? 1 : 0;
+      }
+
+      if (body && 'maxClicks' in body) {
+        const maxClicksCheck = parseMaxClicks(body.maxClicks);
+        if (!maxClicksCheck.ok) {
+          return jsonResponse({ error: maxClicksCheck.error }, 400);
+        }
+        maxClicks = maxClicksCheck.value;
+      }
+
+      if (body && ('expiresDays' in body || 'expiresAt' in body)) {
+        const expiryCheck = parseExpiry(body, now);
+        if (!expiryCheck.ok) {
+          return jsonResponse({ error: expiryCheck.error }, 400);
+        }
+        if (expiryCheck.provided !== false) {
+          expiresAt = expiryCheck.value;
+        }
+      }
+
+      if (body && 'passcode' in body) {
+        if (body.passcode === '' || body.passcode === null) {
+          passcodeSalt = null;
+          passcodeHash = null;
+          this.linkFailAttempts.delete(norm.slug);
+        } else if (typeof body.passcode === 'string') {
+          if (body.passcode.length < 4 || body.passcode.length > 64) {
+            return jsonResponse(
+              { error: 'Passcode must be between 4 and 64 characters.' },
+              400
+            );
+          }
+          passcodeSalt = randomHex(16);
+          passcodeHash = await hashPasscode(body.passcode, passcodeSalt);
+          this.linkFailAttempts.delete(norm.slug);
+        } else {
+          return jsonResponse({ error: 'Invalid passcode value.' }, 400);
+        }
+      }
+
+      if (body && body.resetClicks === true) {
+        clicks = 0;
+        lastClickedAt = null;
+      }
+
+      this.sql.exec(
+        `UPDATE short_links
+         SET target_url = ?, title = ?, enabled = ?, max_clicks = ?, expires_at = ?,
+             passcode_salt = ?, passcode_hash = ?, clicks = ?, last_clicked_at = ?, updated_at = ?
+         WHERE slug = ?`,
+        targetUrl,
+        title,
+        enabled,
+        maxClicks,
+        expiresAt,
+        passcodeSalt,
+        passcodeHash,
+        clicks,
+        lastClickedAt,
+        now,
+        norm.slug
+      );
+
+      const updated = this.sql
+        .exec('SELECT * FROM short_links WHERE slug = ?', norm.slug)
+        .toArray()[0];
+
+      return jsonResponse({ link: serializeShortLink(updated, now) });
+    }
+
+    if (method === 'DELETE' && path === '/links') {
+      const norm = normalizeShortSlug(url.searchParams.get('slug') || '');
+      if (!norm.ok) {
+        return jsonResponse({ error: norm.error }, 400);
+      }
+
+      const cursor = this.sql.exec('DELETE FROM short_links WHERE slug = ?', norm.slug);
+      this.linkFailAttempts.delete(norm.slug);
+      if (cursor.rowsWritten === 0) {
+        return jsonResponse({ error: 'Short link not found.' }, 404);
+      }
+      return jsonResponse({ ok: true, deleted: true });
+    }
+
+    if (method === 'POST' && path === '/links/resolve') {
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ status: 'not_found' });
+      }
+
+      const norm = normalizeShortSlug(typeof body?.slug === 'string' ? body.slug : '');
+      if (!norm.ok) {
+        return jsonResponse({ status: 'not_found' });
+      }
+
+      const row = this.sql
+        .exec('SELECT * FROM short_links WHERE slug = ?', norm.slug)
+        .toArray()[0];
+      if (!row) {
+        return jsonResponse({ status: 'not_found' });
+      }
+
+      const now = Date.now();
+      if (!row.enabled) {
+        return jsonResponse({ status: 'paused' });
+      }
+      if (row.expires_at !== null && row.expires_at !== undefined && now >= Number(row.expires_at)) {
+        return jsonResponse({ status: 'expired' });
+      }
+      if (
+        row.max_clicks !== null &&
+        row.max_clicks !== undefined &&
+        Number(row.clicks || 0) >= Number(row.max_clicks)
+      ) {
+        return jsonResponse({ status: 'limit_reached' });
+      }
+
+      if (row.passcode_hash) {
+        const passcode = typeof body?.passcode === 'string' ? body.passcode : '';
+        if (!passcode) {
+          return jsonResponse({
+            status: 'locked',
+            slug: row.slug,
+            title: row.title || '',
+          });
+        }
+
+        const prevAttempts = (this.linkFailAttempts.get(row.slug) || []).filter(
+          (ts) => now - ts < FAIL_WINDOW_MS
+        );
+        if (prevAttempts.length >= MAX_FAIL_ATTEMPTS) {
+          this.linkFailAttempts.set(row.slug, prevAttempts);
+          return jsonResponse({
+            status: 'rate_limited',
+            slug: row.slug,
+            title: row.title || '',
+          });
+        }
+
+        const candidateHash = await hashPasscode(passcode, row.passcode_salt);
+        if (!timingSafeEqualHex(candidateHash, row.passcode_hash)) {
+          prevAttempts.push(now);
+          this.linkFailAttempts.set(row.slug, prevAttempts);
+          return jsonResponse({
+            status: 'wrong_passcode',
+            slug: row.slug,
+            title: row.title || '',
+          });
+        }
+
+        this.linkFailAttempts.delete(row.slug);
+      }
+
+      const countClick = body?.countClick !== false;
+      if (countClick) {
+        const cursor = this.sql.exec(
+          `UPDATE short_links
+           SET clicks = clicks + 1, last_clicked_at = ?
+           WHERE slug = ?
+             AND enabled = 1
+             AND (expires_at IS NULL OR expires_at > ?)
+             AND (max_clicks IS NULL OR clicks < max_clicks)`,
+          now,
+          row.slug,
+          now
+        );
+        if (cursor.rowsWritten !== 1) {
+          return jsonResponse({ status: 'limit_reached' });
+        }
+      }
+
+      return jsonResponse({ status: 'redirect', targetUrl: row.target_url });
     }
 
     return jsonResponse({ error: 'Not found' }, 404);

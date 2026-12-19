@@ -96,3 +96,29 @@ export async function fetchAdminFileBlob(slug, fileId) {
   });
   return resp.blob();
 }
+
+export function getLinks() {
+  return adminFetch('/_admin/api/links', { method: 'GET' });
+}
+
+export function createLink(body) {
+  return adminFetch('/_admin/api/links', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateLink(slug, body) {
+  const qs = new URLSearchParams({ slug }).toString();
+  return adminFetch(`/_admin/api/links?${qs}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteLink(slug) {
+  const qs = new URLSearchParams({ slug }).toString();
+  return adminFetch(`/_admin/api/links?${qs}`, { method: 'DELETE' });
+}
